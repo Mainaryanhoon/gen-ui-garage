@@ -1,69 +1,103 @@
-import Image from "next/image";
+import { Suspense } from "react";
+import { SplitComparisonShell } from "@/components/garage/SplitComparisonShell";
+import { runGarageTurn } from "@/lib/agent/garageAgent";
+import {
+  createColdRiderContext,
+  createInitialSessionState,
+  getCatalogue,
+  getTheme,
+} from "@/lib/catalogue/reCatalogue";
+import { RiderContext, RiderContextSchema } from "@/lib/schemas/garage";
 
-export default function Home() {
+function hasExplicitHandoff(rawParams: Record<string, string | string[] | undefined>): boolean {
+  const keys = ["persona", "handoff", "rider", "budget", "destination", "style", "month", "height", "pillion"];
+  return keys.some((k) => {
+    const val = rawParams[k];
+    return Array.isArray(val) ? val.length > 0 : Boolean(val);
+  });
+}
+
+function parseArrivalRider(
+  rawParams: Record<string, string | string[] | undefined>,
+  defaultPreset: ReturnType<typeof getCatalogue>["demoPreset"]
+): RiderContext {
+  const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+  const handoffRaw = first(rawParams.handoff);
+  if (handoffRaw) {
+    try {
+      const parsedJson = JSON.parse(handoffRaw);
+      const validated = RiderContextSchema.safeParse(parsedJson);
+      if (validated.success) {
+        return { ...validated.data, city: "Mumbai" };
+      }
+    } catch {}
+  }
+
+  const budgetStr = first(rawParams.budget);
+  const parsedBudget = budgetStr ? Number.parseInt(budgetStr.replace(/[^\d]/g, ""), 10) : NaN;
+
+  return {
+    riderName: first(rawParams.rider) || defaultPreset.riderName,
+    city: "Mumbai",
+    style: first(rawParams.style) || defaultPreset.style,
+    budgetOnRoadInr: Number.isFinite(parsedBudget) && parsedBudget > 0 ? parsedBudget : defaultPreset.budgetOnRoadInr,
+    destination: first(rawParams.destination) || defaultPreset.destination,
+    travelMonth: first(rawParams.month) || defaultPreset.travelMonth,
+    riderHeight: first(rawParams.height) || defaultPreset.riderHeight,
+    pillion: first(rawParams.pillion) || defaultPreset.pillion,
+  };
+}
+
+async function GarageLoader({
+  searchParams,
+}: Pick<PageProps<"/">, "searchParams">) {
+  const resolved = await searchParams;
+  const skinParam = Array.isArray(resolved.skin) ? resolved.skin[0] : resolved.skin;
+  const skinId = skinParam || "re";
+
+  const catalogue = getCatalogue(skinId);
+  const theme = getTheme(skinId);
+  const viewParam = Array.isArray(resolved.view) ? resolved.view[0] : resolved.view;
+  const initialView = viewParam === "garage" ? "garage" : "split";
+  const isHandoff = hasExplicitHandoff(resolved);
+
+  const rider = isHandoff
+    ? parseArrivalRider(resolved, catalogue.demoPreset)
+    : createColdRiderContext(catalogue);
+  const initialState = createInitialSessionState(catalogue, isHandoff ? 0 : 1);
+
+  const arrivalTurn = await runGarageTurn({
+    sessionId: isHandoff ? "arrival-handoff" : "cold-arrival",
+    skinId,
+    message: isHandoff ? `Arrival handoff for ${rider.riderName}` : "Cold arrival",
+    action: isHandoff ? "arrival" : "cold_arrival",
+    rider,
+    state: initialState,
+  });
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <SplitComparisonShell
+      catalogue={catalogue}
+      theme={theme}
+      initialRider={arrivalTurn.nextRider}
+      initialState={arrivalTurn.nextState}
+      initialResponse={arrivalTurn.response}
+      initialView={initialView}
+    />
+  );
+}
+
+export default function HomePage({ searchParams }: PageProps<"/">) {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-dvh items-center justify-center bg-[#090909] font-serif text-sm tracking-tight text-[#c2aa67]">
+          Preparing The Garage...
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+      }
+    >
+      <GarageLoader searchParams={searchParams} />
+    </Suspense>
   );
 }

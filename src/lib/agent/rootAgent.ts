@@ -1,0 +1,863 @@
+import { isFinalResponse, stringifyContent } from "@google/adk";
+import {
+  ADK_APP_NAME,
+  ensureAdkSession,
+  getOrCreateGarageRunner,
+  hasLiveModelCredentials,
+} from "@/lib/agent/sessionStore";
+import { isCompetitorCompareQuery } from "@/lib/agent/competitorAgent";
+import { hydrateSurfaceFromState } from "@/lib/agent/tools";
+import {
+  buildBookingProps,
+  buildCalculatorProps,
+  buildComparisonProps,
+  buildConfigProps,
+  buildHandoffBriefProps,
+  getCatalogue,
+} from "@/lib/catalogue/reCatalogue";
+import {
+  buildAccessorySelectionForBike,
+  matchVariantForColorQuery,
+} from "@/lib/garage/smartRecommendations";
+import {
+  AgentResponse,
+  Catalogue,
+  ComponentName,
+  ComponentNameSchema,
+  GarageSessionState,
+  RiderContext,
+} from "@/lib/schemas/garage";
+
+export interface GarageTurnInput {
+  sessionId: string;
+  message: string;
+  action?: "cold_arrival" | "arrival" | "prompt" | "stage_transition";
+  targetComponent?: ComponentName;
+  rider: RiderContext;
+  state: GarageSessionState;
+  skinId?: string;
+}
+
+export interface GarageTurnOutput {
+  response: AgentResponse;
+  nextState: GarageSessionState;
+  nextRider: RiderContext;
+  engine: "google-adk-vertex" | "google-adk-gemini" | "grounded-deterministic";
+  activeAgent: string;
+}
+
+function competitorOffScriptResponse(catalogue: Catalogue): AgentResponse {
+  const policy = catalogue.offScriptPolicies.find((p) => p.topic === "competitors_ev");
+  return {
+    assistantMessage:
+      policy?.reply ??
+      "This showroom covers Royal Enfield motorcycles in the Mumbai catalogue. I can compare the Himalayan 450, Scram 440, Guerrilla 450, Bear 650, or Classic 350 with Mumbai on-road pricing.",
+    component: null,
+    props: { stageKind: "off_script" },
+    suggestedActions: ["View Mumbai Lineup", "Build Himalayan 450", "Estimate EMI"],
+  };
+}
+
+function checkOffScript(message: string, catalogue: Catalogue): AgentResponse | null {
+  const lower = message.toLowerCase();
+
+  for (const policy of catalogue.offScriptPolicies) {
+    if (policy.topic === "competitors_ev" && isCompetitorCompareQuery(message)) continue;
+    if (policy.keywords?.some((kw) => lower.includes(kw))) {
+      return {
+        assistantMessage: policy.reply,
+        component: null,
+        props: { stageKind: "off_script" },
+        suggestedActions: [
+          "View Mumbai Lineup",
+          "Build Himalayan 450",
+          "Estimate EMI",
+        ],
+      };
+    }
+  }
+
+  const nonCatalogueModels = [
+    "interceptor",
+    "continental gt",
+    "super meteor",
+    "shotgun",
+    "hunter",
+    "meteor 350",
+    "bullet 350",
+    "bullet 650",
+    "himalayan 750",
+    "himalayan 440",
+    "scram 411",
+    "goan classic",
+    "ninja",
+    "duke",
+    "himalayan 650",
+    "xpulse",
+    "dominar",
+    "speed 400",
+  ];
+  const matchedUnknown = nonCatalogueModels.find((m) => lower.includes(m));
+  if (matchedUnknown) {
+    return {
+      assistantMessage: `That model (${matchedUnknown}) isn't part of our Mumbai showroom lineup here. I can walk you through the Himalayan 450, Scram 440, Guerrilla 450, Bear 650, or Classic 350 with Mumbai on-road pricing.`,
+      component: null,
+      props: { stageKind: "off_script" },
+      suggestedActions: [
+        "View Mumbai Lineup",
+        "Build Himalayan 450",
+        "Build Classic 350",
+      ],
+    };
+  }
+
+  return null;
+}
+
+function compactComparisonCopy(
+  rider: RiderContext,
+  topName: string,
+  secondName?: string
+): string {
+  const height = rider.riderHeight !== "Standard" ? rider.riderHeight : "your height";
+  const second = secondName ? ` ${secondName} is next if you want an alternative.` : "";
+  return `${topName} is TOP FIT for ${height} ${rider.destination} under ₹${rider.budgetOnRoadInr.toLocaleString("en-IN")} on-road Mumbai.${second}`;
+}
+
+function isShowroomMatchmakingQuery(message: string): boolean {
+  const lower = message.toLowerCase();
+  return (
+    lower.includes("which bike") ||
+    lower.includes("suggest") ||
+    lower.includes("recommend") ||
+    lower.includes("suits me") ||
+    lower.includes("what will you suggest") ||
+    lower.includes("daily") ||
+    lower.includes("day basis") ||
+    lower.includes("weekend") ||
+    lower.includes("under") ||
+    /height\s*\d/.test(lower)
+  );
+}
+
+function buildColdWelcomeResponse(): AgentResponse {
+  return {
+    assistantMessage:
+      "Welcome to The Garage. Tell me how you plan to ride—whether it's mountain passes, coastal highways, or daily Mumbai traffic—or name a budget or model to get started.",
+    component: null,
+    props: {
+      stageKind: "discovery",
+      step: 1,
+      title: "Built For How You Ride",
+      subtitle: "Mumbai Showroom · Tell me your route, budget, or model",
+      promptLabel: "Pick a starting point below, or type anything in the bar:",
+    },
+    suggestedActions: [
+      "Suggest a bike under ₹3 lakh in Mumbai",
+      "Mountain touring (Spiti / Ladakh)",
+      "Coastal ride in Goa, 5'8\", solo",
+      "View Mumbai Lineup",
+    ],
+  };
+}
+
+function parseRiderUpdatesFromText(
+  text: string,
+  currentRider: RiderContext
+): { nextRider: RiderContext; detectedFields: string[] } {
+  const lower = text.toLowerCase();
+  const nextRider: RiderContext = { ...currentRider };
+  const detectedFields: string[] = [];
+
+  if (
+    lower.includes("adventure") ||
+    lower.includes("mountain") ||
+    lower.includes("high-altitude") ||
+    lower.includes("spiti") ||
+    lower.includes("ladakh") ||
+    lower.includes("leh")
+  ) {
+    nextRider.style = "adventure";
+    detectedFields.push("style");
+  } else if (lower.includes("scrambler") || lower.includes("trail")) {
+    nextRider.style = "scrambler";
+    detectedFields.push("style");
+  } else if (
+    lower.includes("daily") ||
+    lower.includes("day basis") ||
+    lower.includes("everyday") ||
+    lower.includes("every day") ||
+    lower.includes("commute")
+  ) {
+    nextRider.style = "commute";
+    detectedFields.push("style");
+  } else if (lower.includes("weekend") || lower.includes("roadster") || lower.includes("highway") || lower.includes("coastal") || lower.includes("goa")) {
+    nextRider.style = "roadster";
+    detectedFields.push("style");
+  } else if (lower.includes("heritage") || lower.includes("classic") || lower.includes("relaxed")) {
+    nextRider.style = "heritage";
+    detectedFields.push("style");
+  }
+
+  if (lower.includes("spiti")) {
+    nextRider.destination = "Spiti Valley";
+    detectedFields.push("destination");
+  } else if (lower.includes("ladakh") || lower.includes("leh")) {
+    nextRider.destination = "Ladakh";
+    detectedFields.push("destination");
+  } else if (lower.includes("konkan") || lower.includes("goa")) {
+    nextRider.destination = "Konkan Coast";
+    detectedFields.push("destination");
+  } else if (
+    lower.includes("day basis") ||
+    lower.includes("daily") ||
+    lower.includes("commute") ||
+    lower.includes("everyday")
+  ) {
+    nextRider.destination = "Mumbai daily commute";
+    detectedFields.push("destination");
+  } else if (lower.includes("weekend")) {
+    nextRider.destination = "Mumbai & Beyond weekend rides";
+    detectedFields.push("destination");
+  } else if (lower.includes("ghats") || lower.includes("lonavala") || lower.includes("mumbai")) {
+    nextRider.destination = "Mumbai & Western Ghats";
+    detectedFields.push("destination");
+  }
+
+  const months = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+  ];
+  for (const m of months) {
+    if (lower.includes(m.toLowerCase())) {
+      nextRider.travelMonth = m;
+      detectedFields.push("month");
+      break;
+    }
+  }
+
+  const heightByLabel = text.match(/height\s*(\d)\s*[^\d]{0,4}(\d{1,2})/i);
+  const heightFeetWord = text.match(/(\d)\s*(?:ft|feet|foot)(?:\s*(\d{1,2}))?/i);
+  const heightPrime = text.match(/(\d)\s*'\s*(\d{1,2})/);
+  if (heightByLabel) {
+    nextRider.riderHeight = `${heightByLabel[1]}'${heightByLabel[2]}"`;
+    detectedFields.push("height");
+  } else if (heightFeetWord) {
+    nextRider.riderHeight = `${heightFeetWord[1]}'${heightFeetWord[2] ?? "0"}"`;
+    detectedFields.push("height");
+  } else if (heightPrime) {
+    nextRider.riderHeight = `${heightPrime[1]}'${heightPrime[2]}"`;
+    detectedFields.push("height");
+  } else if (lower.includes("short rider") || lower.includes("5'3") || /\b5\s+3\b/.test(lower)) {
+    nextRider.riderHeight = "5'3\"";
+    detectedFields.push("height");
+  }
+
+  if (/\bpriya\b/i.test(text)) {
+    nextRider.riderName = "Priya";
+  }
+
+  if (lower.includes("occasional pillion") || lower.includes("sometimes pillion")) {
+    nextRider.pillion = "occasional";
+    detectedFields.push("pillion");
+  } else if (lower.includes("frequent pillion") || lower.includes("two-up") || lower.includes("with pillion")) {
+    nextRider.pillion = "frequent";
+    detectedFields.push("pillion");
+  } else if (lower.includes("solo")) {
+    nextRider.pillion = "solo";
+    detectedFields.push("pillion");
+  }
+
+  if (lower.includes("show all")) {
+    nextRider.budgetOnRoadInr = 550000;
+    detectedFields.push("budget");
+  } else {
+    const lakhMatch = lower.match(/(\d+(?:\.\d+)?)\s*(?:l|lac|lakh|lakhs)\b/);
+    if (lakhMatch) {
+      nextRider.budgetOnRoadInr = Math.round(Number.parseFloat(lakhMatch[1]) * 100000);
+      detectedFields.push("budget");
+    } else {
+      const inrMatch = text.match(/(?:₹|rs\.?|under|budget)?\s*([\d,]{5,7})/i);
+      if (inrMatch) {
+        const parsed = Number.parseInt(inrMatch[1].replace(/,/g, ""), 10);
+        if (Number.isFinite(parsed) && parsed >= 100000) {
+          nextRider.budgetOnRoadInr = parsed;
+          detectedFields.push("budget");
+        }
+      }
+    }
+  }
+
+  return { nextRider, detectedFields };
+}
+
+function runDeterministicTurn(
+  input: GarageTurnInput,
+  catalogue: Catalogue
+): GarageTurnOutput {
+  if (input.action === "cold_arrival") {
+    return {
+      nextState: { ...input.state, discoveryStep: 1 },
+      nextRider: input.rider,
+      response: buildColdWelcomeResponse(),
+      engine: "grounded-deterministic",
+      activeAgent: "garage_root_orchestrator",
+    };
+  }
+
+  if (input.action === "arrival") {
+    const nextState = { ...input.state, discoveryStep: 0 };
+    const compProps = buildComparisonProps(catalogue, input.rider);
+    const him = compProps.items.find((i) => i.bikeId === "himalayan-450");
+    return {
+      nextState,
+      nextRider: input.rider,
+      engine: "grounded-deterministic",
+      activeAgent: "matchmaking_advisor_agent",
+      response: {
+        assistantMessage: `Welcome, ${input.rider.riderName}. For ${input.rider.destination} in ${input.rider.travelMonth} under your ${input.rider.city} on-road budget of ₹${input.rider.budgetOnRoadInr.toLocaleString("en-IN")}, the Himalayan 450 leads with 230mm clearance and an 805mm Low Ride Seat option${him ? ` (starting ₹${him.startingOnRoadInr.toLocaleString("en-IN")} on-road)` : ""}.`,
+        component: "ComparisonCard",
+        props: compProps as unknown as Record<string, unknown>,
+        suggestedActions: [
+          "Build Himalayan 450",
+          "Compare with Scram 440",
+          "Estimate EMI",
+          "Book Mumbai Test Ride",
+        ],
+      },
+    };
+  }
+
+  const nextState: GarageSessionState = { ...input.state, discoveryStep: 0 };
+  const lower = input.message.toLowerCase().trim();
+  const { nextRider, detectedFields } = parseRiderUpdatesFromText(input.message, input.rider);
+
+  // Check bike mention
+  let bikeSwitched = false;
+  for (const bike of catalogue.bikes) {
+    if (
+      lower.includes(bike.name.toLowerCase()) ||
+      lower.includes(bike.id.replace("-", " ")) ||
+      (bike.id === "himalayan-450" && lower.includes("himalayan")) ||
+      (bike.id === "scram-440" && lower.includes("scram")) ||
+      (bike.id === "guerrilla-450" && lower.includes("guerrilla")) ||
+      (bike.id === "bear-650" && lower.includes("bear")) ||
+      (bike.id === "classic-350" && lower.includes("classic"))
+    ) {
+      if (nextState.selectedBikeId !== bike.id) {
+        nextState.selectedBikeId = bike.id;
+        nextState.selectedVariantId = bike.variants[0].id;
+        const rec = buildAccessorySelectionForBike({
+          bike,
+          accessories: catalogue.accessories,
+          destination: nextRider.destination,
+          travelMonth: nextRider.travelMonth,
+          riderHeight: nextRider.riderHeight,
+          pillion: nextRider.pillion,
+        });
+        nextState.selectedAccessoryIds = rec.smartSelectedIds;
+        bikeSwitched = true;
+      }
+      break;
+    }
+  }
+
+  // Universal colour matching on active bike
+  const activeBike = catalogue.bikes.find((b) => b.id === nextState.selectedBikeId) ?? catalogue.bikes[0];
+  const colorMatch = matchVariantForColorQuery(activeBike, input.message, nextState.selectedVariantId);
+  if (colorMatch.matchedByKeyword) {
+    nextState.selectedVariantId = colorMatch.variant.id;
+  }
+
+  // Accessory toggles
+  const isRemove = lower.includes("remove") || lower.includes("without") || lower.includes("drop");
+  const toggleAcc = (id: string) => {
+    if (!catalogue.accessories.some((a) => a.id === id && a.compatible_bike_ids.includes(activeBike.id))) return;
+    if (isRemove) {
+      nextState.selectedAccessoryIds = nextState.selectedAccessoryIds.filter((x) => x !== id);
+    } else if (!nextState.selectedAccessoryIds.includes(id)) {
+      nextState.selectedAccessoryIds = [...nextState.selectedAccessoryIds, id];
+    }
+  };
+  if (lower.includes("low seat") || lower.includes("805")) toggleAcc("low-ride-seat");
+  if (lower.includes("pannier") && !lower.includes("soft")) {
+    toggleAcc("black-adventure-panniers");
+    toggleAcc("black-adventure-pannier-rails");
+  }
+  if (lower.includes("soft pannier") || lower.includes("rackless")) toggleAcc("rally-rackless-soft-panniers");
+  if (lower.includes("screen") || lower.includes("windshield")) toggleAcc("touring-screen");
+  if (lower.includes("hand guard") || lower.includes("handguard")) toggleAcc("black-rally-hand-guards");
+  if (lower.includes("engine guard")) toggleAcc("black-large-engine-guards");
+
+  // Dealer & slot mentions
+  for (const d of catalogue.dealers) {
+    if (
+      lower.includes(d.name.toLowerCase()) ||
+      (d.area && lower.includes(d.area.toLowerCase().split(" ")[0])) ||
+      lower.includes(d.id)
+    ) {
+      nextState.selectedDealerId = d.id;
+    }
+  }
+  if (lower.includes("sunday")) nextState.selectedDay = "Sunday";
+  if (lower.includes("saturday")) nextState.selectedDay = "Saturday";
+
+  const tenureMatch = lower.match(/\b(12|24|36|48|60)\s*(?:m|mo|months?)\b/);
+  if (tenureMatch) nextState.tenureMonths = Number.parseInt(tenureMatch[1], 10);
+  const dpMatch = lower.match(/\b(10|15|20|25|30|35|40|45|50|55|60)\s*%/);
+  if (dpMatch) nextState.downPaymentPct = Number.parseInt(dpMatch[1], 10) / 100;
+
+  let component: ComponentName | undefined = input.targetComponent;
+  const configIntent =
+    bikeSwitched ||
+    colorMatch.matchedByKeyword ||
+    lower.includes("configure") ||
+    lower.includes("build") ||
+    lower.includes("colour") ||
+    lower.includes("color") ||
+    lower.includes("accessory") ||
+    lower.includes("accessories") ||
+    lower.includes("seat") ||
+    lower.includes("pannier") ||
+    lower.includes("screen");
+  const emiIntent =
+    lower.includes("emi") ||
+    lower.includes("finance") ||
+    lower.includes("loan") ||
+    lower.includes("monthly") ||
+    lower.includes("down payment") ||
+    lower.includes("tenure") ||
+    /\b(12|24|36|48|60)\s*m\b/.test(lower);
+  const bookIntent =
+    lower.includes("book") ||
+    lower.includes("test ride") ||
+    lower.includes("slot") ||
+    lower.includes("saturday") ||
+    lower.includes("sunday") ||
+    lower.includes("dealer") ||
+    lower.includes("andheri") ||
+    lower.includes("bandra") ||
+    lower.includes("lower parel") ||
+    lower.includes("powai");
+
+  if (!component) {
+    if (configIntent && (emiIntent || bookIntent)) {
+      component = "ConfigCard";
+    } else if (
+      lower.includes("confirm") ||
+      lower.includes("brief") ||
+      lower.includes("handoff") ||
+      lower.includes("lock slot")
+    ) {
+      component = "HandoffBrief";
+    } else if (bookIntent) {
+      component = "BookingCard";
+    } else if (emiIntent) {
+      component = "CalculatorCard";
+    } else if (configIntent) {
+      component = "ConfigCard";
+    } else if (
+      lower.includes("compare") ||
+      lower.includes("suggest") ||
+      lower.includes("recommend") ||
+      lower.includes("lineup") ||
+      lower.includes("eligible") ||
+      lower.includes("which bike") ||
+      detectedFields.length > 0
+    ) {
+      component = "ComparisonCard";
+    }
+  }
+
+  if (!component) {
+    return {
+      nextState,
+      nextRider,
+      engine: "grounded-deterministic",
+      activeAgent: "garage_root_orchestrator",
+      response: {
+        assistantMessage: `I can compare Mumbai on-road options for ${nextRider.destination}, configure any of our 5 models with Genuine Motorcycle Accessories, calculate monthly EMI, or book a weekend test ride. What would you like to look at?`,
+        component: null,
+        props: { stageKind: "off_script" },
+        suggestedActions: [
+          "View Mumbai Lineup",
+          `Build ${activeBike.name}`,
+          "Estimate EMI",
+          "Book Mumbai Test Ride",
+        ],
+      },
+    };
+  }
+
+  switch (component) {
+    case "ComparisonCard": {
+      const props = buildComparisonProps(catalogue, nextRider);
+      const top = props.items[0];
+      const second = props.items[1];
+      return {
+        nextState,
+        nextRider,
+        engine: "grounded-deterministic",
+        activeAgent: "matchmaking_advisor_agent",
+        response: {
+          assistantMessage: compactComparisonCopy(nextRider, top?.name ?? "this lineup", second?.name),
+          component: "ComparisonCard",
+          props: props as unknown as Record<string, unknown>,
+          suggestedActions: [
+            `Build ${props.items[0]?.name ?? activeBike.name}`,
+            "Estimate EMI",
+            "Book Mumbai Test Ride",
+          ],
+        },
+      };
+    }
+    case "ConfigCard": {
+      const props = buildConfigProps(catalogue, nextRider, nextState);
+      return {
+        nextState,
+        nextRider,
+        engine: "grounded-deterministic",
+        activeAgent: "miy_build_stylist_agent",
+        response: {
+          assistantMessage: `${props.bike.name} in ${props.selectedVariant.name} comes to ₹${props.breakdown.totalOnRoadInr.toLocaleString("en-IN")} on-road in ${nextRider.city} with ${props.selectedAccessoryIds.length} accessories.`,
+          component: "ConfigCard",
+          props: props as unknown as Record<string, unknown>,
+          suggestedActions: ["Estimate EMI", "Book Mumbai Test Ride", "View Mumbai Lineup"],
+        },
+      };
+    }
+    case "CalculatorCard": {
+      const props = buildCalculatorProps(catalogue, nextRider, nextState);
+      return {
+        nextState,
+        nextRider,
+        engine: "grounded-deterministic",
+        activeAgent: "emi_finance_advisor_agent",
+        response: {
+          assistantMessage: `On your ₹${props.breakdown.totalOnRoadInr.toLocaleString("en-IN")} ${props.bikeName} (${props.variantName}) ${nextRider.city} build, ${Math.round(props.downPaymentPct * 100)}% down brings EMI to ₹${props.monthlyEmiInr.toLocaleString("en-IN")}/month over ${props.tenureMonths} months.`,
+          component: "CalculatorCard",
+          props: props as unknown as Record<string, unknown>,
+          suggestedActions: ["Book Mumbai Test Ride", `Back to ${props.bikeName} build`, "View dealer brief"],
+        },
+      };
+    }
+    case "BookingCard": {
+      const props = buildBookingProps(catalogue, nextRider, nextState);
+      const dealer = props.dealers.find((d) => d.id === props.selectedDealerId) ?? props.dealers[0];
+      return {
+        nextState,
+        nextRider,
+        engine: "grounded-deterministic",
+        activeAgent: "showroom_concierge_agent",
+        response: {
+          assistantMessage: `Pick a ${nextRider.city} showroom and weekend slot for your ${props.bikeName} (${props.variantName}) test ride. ${dealer.name} has ${props.selectedDay} slots open.`,
+          component: "BookingCard",
+          props: props as unknown as Record<string, unknown>,
+          suggestedActions: ["Confirm dealer brief", "Estimate EMI", `Adjust ${props.bikeName} build`],
+        },
+      };
+    }
+    case "HandoffBrief": {
+      const props = buildHandoffBriefProps(catalogue, nextRider, nextState);
+      nextState.bookingReference = props.bookingReference;
+      return {
+        nextState,
+        nextRider,
+        engine: "grounded-deterministic",
+        activeAgent: "showroom_concierge_agent",
+        response: {
+          assistantMessage: `Your ${nextRider.city} showroom brief (${props.bookingReference}) is ready for ${props.dealer.name} on ${props.day} at ${props.slot}.`,
+          component: "HandoffBrief",
+          props: props as unknown as Record<string, unknown>,
+          suggestedActions: ["Modify build", "Recalculate EMI", "Change Mumbai slot"],
+        },
+      };
+    }
+  }
+}
+
+function withSecondaryWorkbench(
+  output: GarageTurnOutput,
+  input: GarageTurnInput,
+  catalogue: Catalogue
+): GarageTurnOutput {
+  const lower = input.message.toLowerCase();
+  const primary = output.response.component;
+  if (primary !== "ConfigCard") return output;
+  const wantsEmi =
+    lower.includes("emi") ||
+    lower.includes("finance") ||
+    /\b(12|24|36|48|60)\s*m\b/.test(lower);
+  if (!wantsEmi) return output;
+  return {
+    ...output,
+    response: {
+      ...output.response,
+      secondaryComponents: [
+        {
+          component: "CalculatorCard",
+          props: buildCalculatorProps(catalogue, output.nextRider, output.nextState) as unknown as Record<
+            string,
+            unknown
+          >,
+        },
+      ],
+    },
+  };
+}
+
+export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnOutput> {
+  const catalogue = getCatalogue(input.skinId ?? "re");
+
+  // 1. Instant deterministic paths for cold arrival, Priya hand-off, and direct UI widget clicks
+  if (
+    input.action === "cold_arrival" ||
+    input.action === "arrival" ||
+    input.action === "stage_transition"
+  ) {
+    return withSecondaryWorkbench(runDeterministicTurn(input, catalogue), input, catalogue);
+  }
+
+  // 2. Strict deterministic off-script policy guard (never silently falls back to a bike)
+  const offScript = checkOffScript(input.message, catalogue);
+  if (offScript) {
+    return {
+      response: offScript,
+      nextState: input.state,
+      nextRider: input.rider,
+      engine: "grounded-deterministic",
+      activeAgent: "garage_root_orchestrator",
+    };
+  }
+
+  const { nextRider: parsedPromptRider } = parseRiderUpdatesFromText(input.message, input.rider);
+  const promptRider = parsedPromptRider;
+  const matchmakingQuery = isShowroomMatchmakingQuery(input.message);
+  const competitorQuery = isCompetitorCompareQuery(input.message) && !matchmakingQuery;
+  const configish = /\bconfigure\b|\bcolour\b|\bcolor\b|make it |accessor/i.test(input.message);
+
+  if (configish && !competitorQuery) {
+    return withSecondaryWorkbench(
+      runDeterministicTurn({ ...input, rider: promptRider }, catalogue),
+      { ...input, rider: promptRider },
+      catalogue
+    );
+  }
+  if (competitorQuery && !hasLiveModelCredentials()) {
+    return {
+      response: competitorOffScriptResponse(catalogue),
+      nextState: input.state,
+      nextRider: input.rider,
+      engine: "grounded-deterministic",
+      activeAgent: "garage_root_orchestrator",
+    };
+  }
+
+  // 3. Route typed prompts through persistent @google/adk Multi-Agent Runner when credentials exist
+  if (hasLiveModelCredentials()) {
+    try {
+      const runner = getOrCreateGarageRunner(catalogue);
+      const userId = input.rider.riderName.toLowerCase() || "rider";
+      const adkSessionId = `${input.sessionId || "mumbai-garage"}_${userId}`;
+
+      await ensureAdkSession(runner, userId, adkSessionId, {
+        selectedBikeId: input.state.selectedBikeId,
+        selectedVariantId: input.state.selectedVariantId,
+        selectedAccessoryIds: input.state.selectedAccessoryIds,
+        downPaymentPct: input.state.downPaymentPct,
+        tenureMonths: input.state.tenureMonths,
+        selectedDealerId: input.state.selectedDealerId,
+        selectedDay: input.state.selectedDay,
+        selectedSlot: input.state.selectedSlot,
+        bookingReference: input.state.bookingReference,
+        budgetOnRoadInr: promptRider.budgetOnRoadInr,
+        destination: promptRider.destination,
+        travelMonth: promptRider.travelMonth,
+        riderHeight: promptRider.riderHeight,
+        pillion: promptRider.pillion,
+        style: promptRider.style,
+        riderName: promptRider.riderName,
+        activeComponent: null,
+      });
+
+      const promptPayload = JSON.stringify({
+        userMessage: input.message,
+        rider: promptRider,
+        currentBuild: {
+          bikeId: input.state.selectedBikeId,
+          variantId: input.state.selectedVariantId,
+          accessoryIds: input.state.selectedAccessoryIds,
+          downPaymentPct: input.state.downPaymentPct,
+          tenureMonths: input.state.tenureMonths,
+          dealerId: input.state.selectedDealerId,
+          day: input.state.selectedDay,
+          slot: input.state.selectedSlot,
+        },
+      });
+
+      let assistantText = "";
+      let activeAgent = "garage_root_orchestrator";
+
+      for await (const event of runner.runAsync({
+        userId,
+        sessionId: adkSessionId,
+        newMessage: {
+          role: "user",
+          parts: [{ text: promptPayload }],
+        },
+      })) {
+        if (event.author && event.author !== "user") {
+          activeAgent = event.author;
+        }
+        if (isFinalResponse(event)) {
+          assistantText = stringifyContent(event).trim();
+        }
+      }
+
+      // Read mutated session.state from ADK SessionService as single source of truth
+      const updatedSession = await runner.sessionService.getSession({
+        appName: ADK_APP_NAME,
+        userId,
+        sessionId: adkSessionId,
+      });
+      const st = (updatedSession?.state ?? {}) as Record<string, unknown>;
+
+      const nextRider: RiderContext = {
+        ...promptRider,
+        ...(typeof st.destination === "string" ? { destination: st.destination } : {}),
+        ...(typeof st.travelMonth === "string" ? { travelMonth: st.travelMonth } : {}),
+        ...(typeof st.riderHeight === "string" ? { riderHeight: st.riderHeight } : {}),
+        ...(typeof st.pillion === "string" ? { pillion: st.pillion } : {}),
+        ...(typeof st.style === "string" ? { style: st.style } : {}),
+        ...(typeof st.budgetOnRoadInr === "number" ? { budgetOnRoadInr: st.budgetOnRoadInr } : {}),
+      };
+
+      const nextState: GarageSessionState = {
+        ...input.state,
+        discoveryStep: 0,
+        ...(typeof st.selectedBikeId === "string" ? { selectedBikeId: st.selectedBikeId } : {}),
+        ...(typeof st.selectedVariantId === "string" ? { selectedVariantId: st.selectedVariantId } : {}),
+        ...(Array.isArray(st.selectedAccessoryIds)
+          ? { selectedAccessoryIds: st.selectedAccessoryIds as string[] }
+          : {}),
+        ...(typeof st.downPaymentPct === "number" ? { downPaymentPct: st.downPaymentPct } : {}),
+        ...(typeof st.tenureMonths === "number" ? { tenureMonths: st.tenureMonths } : {}),
+        ...(typeof st.selectedDealerId === "string" ? { selectedDealerId: st.selectedDealerId } : {}),
+        ...(st.selectedDay === "Saturday" || st.selectedDay === "Sunday"
+          ? { selectedDay: st.selectedDay }
+          : {}),
+        ...(typeof st.selectedSlot === "string" ? { selectedSlot: st.selectedSlot } : {}),
+        ...(typeof st.bookingReference === "string" ? { bookingReference: st.bookingReference } : {}),
+      };
+
+      const parsedComp = ComponentNameSchema.safeParse(st.activeComponent);
+      const component: ComponentName | null = competitorQuery
+        ? parsedComp.success
+          ? parsedComp.data
+          : null
+        : parsedComp.success
+          ? parsedComp.data
+          : null;
+      const hydratedProps = component
+        ? hydrateSurfaceFromState(component, catalogue, nextRider, nextState)
+        : { stageKind: "off_script" };
+
+      const activeBike =
+        catalogue.bikes.find((b) => b.id === nextState.selectedBikeId) ?? catalogue.bikes[0];
+
+      const suggestedActions =
+        component === "ComparisonCard"
+          ? [`Build ${activeBike.name}`, "Estimate EMI", "Book Mumbai Test Ride"]
+          : component === "ConfigCard"
+          ? ["Estimate EMI", "Book Mumbai Test Ride", "View Mumbai Lineup"]
+          : component === "CalculatorCard"
+          ? ["Book Mumbai Test Ride", `Back to ${activeBike.name} build`, "Confirm dealer brief"]
+          : component === "BookingCard"
+          ? ["Confirm dealer brief", "Estimate EMI", `Adjust ${activeBike.name} build`]
+          : component === "HandoffBrief"
+          ? ["Modify build", "Recalculate EMI", "Change Mumbai slot"]
+          : ["View Mumbai Lineup", `Build ${activeBike.name}`, "Estimate EMI"];
+
+      const engine =
+        process.env.GOOGLE_CLOUD_PROJECT && process.env.GOOGLE_APPLICATION_CREDENTIALS
+          ? "google-adk-vertex"
+          : "google-adk-gemini";
+
+      if (!competitorQuery && !component) {
+        return withSecondaryWorkbench(
+          runDeterministicTurn({ ...input, rider: promptRider }, catalogue),
+          { ...input, rider: promptRider },
+          catalogue
+        );
+      }
+
+      let displayMessage = assistantText || `Updated your ${nextRider.city} Garage view for ${activeBike.name}.`;
+      let displayProps = hydratedProps;
+      let displayComponent = component;
+      const configish = /\bconfigure\b|\bcolour\b|\bcolor\b|make it |accessor/i.test(input.message);
+      if (configish) {
+        displayComponent = "ConfigCard";
+        displayProps = hydrateSurfaceFromState("ConfigCard", catalogue, nextRider, nextState);
+      } else if (
+        matchmakingQuery &&
+        displayComponent !== "ConfigCard" &&
+        displayComponent !== "CalculatorCard" &&
+        displayComponent !== "BookingCard" &&
+        displayComponent !== "HandoffBrief"
+      ) {
+        displayComponent = "ComparisonCard";
+      }
+      if (displayComponent === "ComparisonCard") {
+        const rankedProps = buildComparisonProps(catalogue, nextRider);
+        displayProps = rankedProps as unknown as Record<string, unknown>;
+        const top = rankedProps.items[0];
+        displayMessage = compactComparisonCopy(nextRider, top?.name ?? "this lineup", rankedProps.items[1]?.name);
+      } else if (matchmakingQuery && displayComponent == null) {
+        return withSecondaryWorkbench(
+          runDeterministicTurn({ ...input, rider: promptRider }, catalogue),
+          { ...input, rider: promptRider },
+          catalogue
+        );
+      }
+
+      const adkOutput: GarageTurnOutput = {
+        response: {
+          assistantMessage: displayMessage,
+          component: displayComponent,
+          props: displayProps,
+          suggestedActions: competitorQuery
+            ? ["View Mumbai Lineup", `Build ${activeBike.name}`, "Estimate EMI"]
+            : suggestedActions,
+        },
+        nextState,
+        nextRider,
+        engine,
+        activeAgent: competitorQuery ? "competitor_search_agent" : activeAgent,
+      };
+      return withSecondaryWorkbench(adkOutput, input, catalogue);
+    } catch (err) {
+      console.warn("[The Garage] ADK multi-agent fallback to deterministic router:", err);
+      if (competitorQuery) {
+        return {
+          response: competitorOffScriptResponse(catalogue),
+          nextState: input.state,
+          nextRider: input.rider,
+          engine: "grounded-deterministic",
+          activeAgent: "garage_root_orchestrator",
+        };
+      }
+    }
+  }
+
+  if (competitorQuery) {
+    return {
+      response: competitorOffScriptResponse(catalogue),
+      nextState: input.state,
+      nextRider: input.rider,
+      engine: "grounded-deterministic",
+      activeAgent: "garage_root_orchestrator",
+    };
+  }
+
+  return withSecondaryWorkbench(runDeterministicTurn(input, catalogue), input, catalogue);
+}

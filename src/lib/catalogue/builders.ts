@@ -1,0 +1,582 @@
+import {
+  BookingCardProps,
+  CalculatorCardProps,
+  Catalogue,
+  ComparisonBikeItem,
+  ComparisonCardProps,
+  ConfigCardProps,
+  GarageSessionState,
+  HandoffBriefProps,
+  OnRoadBreakdown,
+  RiderContext,
+} from "@/lib/schemas/garage";
+
+export interface BtrReadinessSnapshot {
+  bikeName: string;
+  variantName: string;
+  totalOnRoadInr: number;
+  monthlyEmiInr: number;
+  tenureMonths: number;
+  aprPct: number;
+  bayLabel: string;
+  dealerId: string;
+  day: "Saturday";
+  slot: string;
+}
+
+export function findNearestSaturdayBay(
+  catalogue: Catalogue,
+  selectedDealerId: string | null
+): { dealer: Catalogue["dealers"][number]; slot: string } {
+  const saturdayDealers = catalogue.dealers.filter((d) => (d.slots.Saturday?.length ?? 0) > 0);
+  const preferred =
+    saturdayDealers.find((d) => d.id === selectedDealerId) ??
+    saturdayDealers.find((d) => d.id === "dealer-b") ??
+    saturdayDealers[0] ??
+    catalogue.dealers[0];
+  const slot = preferred?.slots.Saturday?.[0] ?? "10:30 AM";
+  return { dealer: preferred, slot };
+}
+
+export function buildBtrReadiness(
+  catalogue: Catalogue,
+  rider: RiderContext,
+  state: GarageSessionState
+): BtrReadinessSnapshot {
+  const calc = buildCalculatorProps(catalogue, rider, state);
+  const { dealer, slot } = findNearestSaturdayBay(catalogue, state.selectedDealerId);
+  return {
+    bikeName: calc.bikeName,
+    variantName: calc.variantName,
+    totalOnRoadInr: calc.breakdown.totalOnRoadInr,
+    monthlyEmiInr: calc.monthlyEmiInr,
+    tenureMonths: calc.tenureMonths,
+    aprPct: calc.aprPct,
+    bayLabel: `${dealer.name} · Sat ${slot}`,
+    dealerId: dealer.id,
+    day: "Saturday",
+    slot,
+  };
+}
+
+export function formatInr(amount: number): string {
+  return `₹${Math.round(amount).toLocaleString("en-IN")}`;
+}
+
+export function createColdRiderContext(catalogue: Catalogue): RiderContext {
+  return {
+    riderName: "Rider",
+    city: catalogue.city,
+    style: "open",
+    budgetOnRoadInr: 450000,
+    destination: "Mumbai & Beyond",
+    travelMonth: "Flexible",
+    riderHeight: "Standard",
+    pillion: "solo",
+  };
+}
+
+export function createInitialSessionState(
+  catalogue: Catalogue,
+  discoveryStep = 0
+): GarageSessionState {
+  return {
+    selectedBikeId: catalogue.demoPreset.defaultBikeId,
+    selectedVariantId: catalogue.demoPreset.defaultVariantId,
+    selectedAccessoryIds: [...catalogue.demoPreset.defaultAccessoryIds],
+    downPaymentPct: catalogue.financeRules.defaultDownPaymentPct,
+    tenureMonths: catalogue.financeRules.defaultTenureMonths,
+    selectedDealerId: catalogue.dealers[0]?.id ?? null,
+    selectedDay: "Saturday",
+    selectedSlot: catalogue.dealers[0]?.slots.Saturday[0] ?? null,
+    bookingReference: null,
+    discoveryStep,
+  };
+}
+
+export function isHighAltitudeTrip(rider: RiderContext): boolean {
+  const dest = rider.destination.toLowerCase();
+  const style = rider.style.toLowerCase();
+  return (
+    dest.includes("spiti") ||
+    dest.includes("ladakh") ||
+    dest.includes("leh") ||
+    dest.includes("himalaya") ||
+    style.includes("adventure") ||
+    style.includes("high-altitude")
+  );
+}
+
+export function isCoastalOrHighwayTrip(rider: RiderContext): boolean {
+  const dest = rider.destination.toLowerCase();
+  const style = rider.style.toLowerCase();
+  return (
+    dest.includes("konkan") ||
+    dest.includes("goa") ||
+    dest.includes("ecr") ||
+    dest.includes("highway") ||
+    dest.includes("coast") ||
+    style.includes("roadster") ||
+    style.includes("cruis")
+  );
+}
+
+export function isCityCommuteTrip(rider: RiderContext): boolean {
+  const dest = rider.destination.toLowerCase();
+  const style = rider.style.toLowerCase();
+  return (
+    dest.includes("daily") ||
+    dest.includes("city") ||
+    dest.includes("commute") ||
+    dest.includes("day basis") ||
+    dest.includes("traffic") ||
+    style.includes("commute") ||
+    style.includes("daily")
+  );
+}
+
+export function isWeekendOrHighwayTrip(rider: RiderContext): boolean {
+  const dest = rider.destination.toLowerCase();
+  const style = rider.style.toLowerCase();
+  return (
+    isCoastalOrHighwayTrip(rider) ||
+    dest.includes("weekend") ||
+    style.includes("weekend")
+  );
+}
+
+export function parseRiderHeightInches(height: string): number | null {
+  const compact = height.replace(/[’′]/g, "'");
+  const feetInch = compact.match(/(\d)\s*'\s*(\d{1,2})/);
+  if (feetInch) return Number(feetInch[1]) * 12 + Number(feetInch[2]);
+  const feetOnly = compact.match(/(\d)\s*(?:ft|feet|foot)\b/i);
+  if (feetOnly) return Number(feetOnly[1]) * 12;
+  return null;
+}
+
+export function isShortRiderReach(rider: RiderContext): boolean {
+  const inches = parseRiderHeightInches(rider.riderHeight);
+  if (inches != null) return inches <= 64;
+  const h = rider.riderHeight.toLowerCase();
+  return h.includes("5'0") || h.includes("5'1") || h.includes("5'2") || h.includes("5'3") || h.includes("5'4") || h.includes("short");
+}
+
+export function isTallRiderReach(rider: RiderContext): boolean {
+  const inches = parseRiderHeightInches(rider.riderHeight);
+  if (inches != null) return inches >= 70;
+  const h = rider.riderHeight.toLowerCase();
+  return (
+    h.includes("5'10") ||
+    h.includes("5'11") ||
+    h.includes("6'") ||
+    h.includes("6 feet") ||
+    h.includes("6 ft") ||
+    h.includes("tall")
+  );
+}
+
+export function rankBikesForRider(
+  catalogue: Catalogue,
+  rider: RiderContext
+): { rankedBikeIds: string[]; recommendedBikeId: string } {
+  const highAlt = isHighAltitudeTrip(rider);
+  const city = isCityCommuteTrip(rider);
+  const weekend = isWeekendOrHighwayTrip(rider);
+  const shortRider = isShortRiderReach(rider);
+  const tallRider = isTallRiderReach(rider);
+
+  const scored = catalogue.bikes.map((bike) => {
+    const lowest = [...bike.variants].sort((a, b) => a.ex_showroom_inr - b.ex_showroom_inr)[0];
+    const onRoad = computeOnRoadBreakdown(catalogue, lowest.ex_showroom_inr, 0, rider.city);
+    const withinBudget = onRoad.totalOnRoadInr <= rider.budgetOnRoadInr;
+    let score = withinBudget ? 40 : -25;
+    score -= onRoad.totalOnRoadInr / 100000;
+
+    if (highAlt) {
+      if (bike.id === "himalayan-450") score += 120;
+      else if (bike.terrain_tags.includes("high-altitude")) score += 40;
+      else if (bike.id === "bear-650") score += 25;
+      else if (bike.id === "guerrilla-450") score -= 8;
+    } else if (city || (shortRider && !tallRider)) {
+      if (bike.id === "guerrilla-450") score += 110;
+      else if (bike.id === "classic-350") score += 78;
+      else if (bike.id === "scram-440") score += 72;
+      else if (bike.id === "himalayan-450") score += 18;
+      else if (bike.id === "bear-650") score -= 15;
+      if (bike.std_seat_height_mm <= 800) score += 18;
+      if (bike.kerb_weight_kg <= 195) score += 12;
+      if (bike.terrain_tags.includes("city")) score += 10;
+    }
+
+    if (tallRider && (weekend || !city)) {
+      if (bike.id === "bear-650") score += 95;
+      if (bike.id === "himalayan-450") score += 88;
+      if (bike.id === "guerrilla-450") score += 35;
+    } else if (weekend && !highAlt && !shortRider) {
+      if (bike.id === "himalayan-450") score += 55;
+      if (bike.id === "bear-650") score += 50;
+      if (bike.id === "guerrilla-450") score += 40;
+    }
+
+    return { bikeId: bike.id, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  const rankedBikeIds = scored.map((s) => s.bikeId);
+  return { rankedBikeIds, recommendedBikeId: rankedBikeIds[0] ?? catalogue.bikes[0].id };
+}
+
+export function computeOnRoadBreakdown(
+  catalogue: Catalogue,
+  exShowroomInr: number,
+  accessoriesInr = 0,
+  city?: string
+): OnRoadBreakdown {
+  const activeCity = city && catalogue.cityRulesByCity?.[city] ? city : catalogue.city;
+  const rules = catalogue.cityRulesByCity?.[activeCity] ?? catalogue.onRoadRules;
+  const rtoInr = Math.round(exShowroomInr * rules.rtoRate);
+  return {
+    city: rules.city,
+    exShowroomInr,
+    rtoInr,
+    insuranceInr: rules.insuranceEstimate,
+    handlingInr: rules.handlingFee,
+    accessoriesInr,
+    totalOnRoadInr: exShowroomInr + rtoInr + rules.insuranceEstimate + rules.handlingFee + accessoriesInr,
+  };
+}
+
+export function computeEmi(
+  totalOnRoadInr: number,
+  downPaymentPct: number,
+  tenureMonths: number,
+  aprPct: number
+) {
+  const clampedPct = Math.min(Math.max(downPaymentPct, 0.1), 0.6);
+  const downPaymentInr = Math.round(totalOnRoadInr * clampedPct);
+  const loanPrincipalInr = Math.max(0, totalOnRoadInr - downPaymentInr);
+  const monthlyRate = aprPct / 12 / 100;
+  let monthlyEmiInr = 0;
+  if (monthlyRate === 0) {
+    monthlyEmiInr = Math.round(loanPrincipalInr / tenureMonths);
+  } else {
+    const factor = Math.pow(1 + monthlyRate, tenureMonths);
+    monthlyEmiInr = Math.round((loanPrincipalInr * monthlyRate * factor) / (factor - 1));
+  }
+  const totalPayableInr = monthlyEmiInr * tenureMonths;
+  const totalInterestInr = Math.max(0, totalPayableInr - loanPrincipalInr);
+  return {
+    downPaymentPct: clampedPct,
+    downPaymentInr,
+    loanPrincipalInr,
+    tenureMonths,
+    monthlyEmiInr,
+    totalInterestInr,
+    totalPayableInr,
+  };
+}
+
+export function buildComparisonProps(
+  catalogue: Catalogue,
+  rider: RiderContext,
+  filterBikeIds?: string[],
+  rankedBikeIds?: string[]
+): ComparisonCardProps {
+  const targetBikes =
+    filterBikeIds && filterBikeIds.length > 0
+      ? catalogue.bikes.filter((b) => filterBikeIds.includes(b.id))
+      : catalogue.bikes;
+
+  const ranking =
+    rankedBikeIds && rankedBikeIds.length > 0
+      ? rankedBikeIds
+      : rankBikesForRider(catalogue, rider).rankedBikeIds;
+  const recommendedBikeId = ranking[0] ?? targetBikes[0]?.id;
+
+  const isSpitiOrAdv = isHighAltitudeTrip(rider);
+  const isHighway = isCoastalOrHighwayTrip(rider);
+  const isCity = isCityCommuteTrip(rider);
+  const shortRider = isShortRiderReach(rider);
+
+  const items: ComparisonBikeItem[] = targetBikes.map((bike) => {
+    const lowestVariant = [...bike.variants].sort((a, b) => a.ex_showroom_inr - b.ex_showroom_inr)[0];
+    const onRoad = computeOnRoadBreakdown(catalogue, lowestVariant.ex_showroom_inr, 0, rider.city);
+    const withinBudget = onRoad.totalOnRoadInr <= rider.budgetOnRoadInr;
+    const budgetDeltaInr = rider.budgetOnRoadInr - onRoad.totalOnRoadInr;
+
+    const fitNotes: string[] = [];
+    if (bike.id === "himalayan-450" && isSpitiOrAdv) {
+      fitNotes.push(
+        `Sherpa 450 liquid-cooled FI, ${bike.ground_clearance_mm}mm clearance & ${bike.fuel_tank_l}L tank for ${rider.destination} passes & water crossings`
+      );
+    } else if (bike.terrain_tags.includes("high-altitude") && isSpitiOrAdv) {
+      fitNotes.push(`Built for ${rider.destination} altitude & rough tarmac (${bike.ground_clearance_mm}mm clearance)`);
+    } else if (isHighway && bike.terrain_tags.includes("highway")) {
+      fitNotes.push(`${bike.power_ps} PS / ${bike.torque_nm} Nm with ${bike.fuel_tank_l}L tank for relaxed ${rider.destination} highway cruising`);
+    } else if (isCity && bike.terrain_tags.includes("city")) {
+      fitNotes.push(`${bike.kerb_weight_kg}kg kerb weight & tractable ${bike.torque_nm} Nm torque for nimble city traffic`);
+    } else if (bike.ground_clearance_mm >= 200) {
+      fitNotes.push(`${bike.ground_clearance_mm}mm clearance handles broken tarmac & light trails`);
+    } else {
+      fitNotes.push(`${bike.ground_clearance_mm}mm clearance — tuned for paved roads & urban flow`);
+    }
+
+    if (bike.min_seat_height_mm < bike.std_seat_height_mm) {
+      fitNotes.push(
+        shortRider
+          ? `Low Ride Seat drops reach from ${bike.std_seat_height_mm}mm to ${bike.min_seat_height_mm}mm for ${rider.riderHeight} confidence`
+          : `Adjustable ${bike.std_seat_height_mm}mm saddle (drops to ${bike.min_seat_height_mm}mm with Low Ride Seat)`
+      );
+    } else {
+      fitNotes.push(`${bike.std_seat_height_mm}mm standover seat height`);
+    }
+
+    if (bike.pillion_comfort_rating >= 4) {
+      fitNotes.push(
+        rider.pillion !== "solo"
+          ? `Supportive two-up ergonomics for ${rider.pillion} pillion rides`
+          : "Long-haul touring saddle & grab-rail geometry"
+      );
+    } else {
+      fitNotes.push("Compact pillion perch suited to shorter hops");
+    }
+
+    const recommended = bike.id === recommendedBikeId;
+
+    return {
+      bikeId: bike.id,
+      name: bike.name,
+      category: bike.category,
+      heroImageUrl: bike.hero_image_url,
+      startingExShowroomInr: lowestVariant.ex_showroom_inr,
+      startingOnRoadInr: onRoad.totalOnRoadInr,
+      withinBudget,
+      budgetDeltaInr,
+      engineCc: bike.engine_cc,
+      powerPs: bike.power_ps,
+      torqueNm: bike.torque_nm,
+      kerbWeightKg: bike.kerb_weight_kg,
+      groundClearanceMm: bike.ground_clearance_mm,
+      fuelTankL: bike.fuel_tank_l,
+      stdSeatHeightMm: bike.std_seat_height_mm,
+      minSeatHeightMm: bike.min_seat_height_mm,
+      pillionComfortRating: bike.pillion_comfort_rating,
+      fitNotes,
+      recommended,
+    };
+  });
+
+  items.sort((a, b) => {
+    const ai = ranking.indexOf(a.bikeId);
+    const bi = ranking.indexOf(b.bikeId);
+    const aRank = ai === -1 ? 99 : ai;
+    const bRank = bi === -1 ? 99 : bi;
+    if (aRank !== bRank) return aRank - bRank;
+    if (a.withinBudget !== b.withinBudget) return a.withinBudget ? -1 : 1;
+    return a.startingOnRoadInr - b.startingOnRoadInr;
+  });
+  items.forEach((item, idx) => {
+    item.recommended = idx === 0;
+  });
+
+  const hasNamedRider = rider.riderName && rider.riderName !== "Rider";
+  const title =
+    isSpitiOrAdv || isHighway
+      ? `${rider.destination} Lineup`
+      : `${rider.city} Motorcycle Lineup`;
+  const subtitle = hasNamedRider
+    ? `Tailored for ${rider.riderName} · ${rider.city} on-road estimates (${rider.riderHeight}, ${rider.pillion} pillion, ${rider.travelMonth})`
+    : `${rider.city} on-road estimates · ${rider.destination} (${rider.travelMonth}, ${rider.riderHeight}, ${rider.pillion} pillion)`;
+
+  return {
+    title,
+    subtitle,
+    city: rider.city,
+    budgetOnRoadInr: rider.budgetOnRoadInr,
+    items,
+  };
+}
+
+export function buildConfigProps(
+  catalogue: Catalogue,
+  rider: RiderContext,
+  state: GarageSessionState
+): ConfigCardProps {
+  const bike = catalogue.bikes.find((b) => b.id === state.selectedBikeId) ?? catalogue.bikes[0];
+  const selectedVariant =
+    bike.variants.find((v) => v.id === state.selectedVariantId) ?? bike.variants[0];
+  const compatibleAccessories = catalogue.accessories.filter((a) =>
+    a.compatible_bike_ids.includes(bike.id)
+  );
+  const validSelectedAccIds = state.selectedAccessoryIds.filter((id) =>
+    compatibleAccessories.some((a) => a.id === id)
+  );
+  const accessoriesInr = validSelectedAccIds.reduce((sum, id) => {
+    const acc = compatibleAccessories.find((a) => a.id === id);
+    return sum + (acc ? acc.price_inr : 0);
+  }, 0);
+
+  const breakdown = computeOnRoadBreakdown(
+    catalogue,
+    selectedVariant.ex_showroom_inr,
+    accessoriesInr,
+    rider.city
+  );
+
+  const hasLowSeat = validSelectedAccIds.some((id) => id.includes("low"));
+  const effectiveSeat = hasLowSeat ? bike.min_seat_height_mm : bike.std_seat_height_mm;
+  const shortRider = isShortRiderReach(rider);
+
+  let ergonomicsNote = `Seat height is ${bike.std_seat_height_mm}mm with ${bike.ground_clearance_mm}mm ground clearance.`;
+  if (bike.min_seat_height_mm < bike.std_seat_height_mm) {
+    ergonomicsNote = hasLowSeat
+      ? `Low Ride Seat fitted (${effectiveSeat}mm) — confident flat-foot reach for ${rider.riderHeight} riders on uneven mountain stops.`
+      : shortRider
+      ? `Standard seat is ${bike.std_seat_height_mm}mm. Add the ${bike.min_seat_height_mm}mm Low Ride Seat for ${rider.riderHeight} footing on loose gravel.`
+      : `Standard seat is ${bike.std_seat_height_mm}mm (optional ${bike.min_seat_height_mm}mm Low Ride Seat available).`;
+  }
+
+  return {
+    bike,
+    selectedVariant,
+    compatibleAccessories,
+    selectedAccessoryIds: validSelectedAccIds,
+    breakdown,
+    budgetOnRoadInr: rider.budgetOnRoadInr,
+    withinBudget: breakdown.totalOnRoadInr <= rider.budgetOnRoadInr,
+    ergonomicsNote,
+  };
+}
+
+export function buildCalculatorProps(
+  catalogue: Catalogue,
+  rider: RiderContext,
+  state: GarageSessionState
+): CalculatorCardProps {
+  const cfg = buildConfigProps(catalogue, rider, state);
+  const finance = computeEmi(
+    cfg.breakdown.totalOnRoadInr,
+    state.downPaymentPct,
+    state.tenureMonths,
+    catalogue.financeRules.defaultInterestRateApr
+  );
+
+  return {
+    bikeId: cfg.bike.id,
+    bikeName: cfg.bike.name,
+    variantName: cfg.selectedVariant.name,
+    imageUrl: cfg.selectedVariant.image_url,
+    breakdown: cfg.breakdown,
+    aprPct: catalogue.financeRules.defaultInterestRateApr,
+    minDownPaymentPct: catalogue.financeRules.minDownPaymentPct,
+    maxDownPaymentPct: catalogue.financeRules.maxDownPaymentPct,
+    downPaymentPct: finance.downPaymentPct,
+    downPaymentInr: finance.downPaymentInr,
+    loanPrincipalInr: finance.loanPrincipalInr,
+    tenureMonths: finance.tenureMonths,
+    allowedTenuresMonths: catalogue.financeRules.allowedTenuresMonths,
+    monthlyEmiInr: finance.monthlyEmiInr,
+    totalInterestInr: finance.totalInterestInr,
+    totalPayableInr: finance.totalPayableInr,
+  };
+}
+
+export function buildBookingProps(
+  catalogue: Catalogue,
+  rider: RiderContext,
+  state: GarageSessionState
+): BookingCardProps {
+  const cfg = buildConfigProps(catalogue, rider, state);
+  const selectedDealer =
+    catalogue.dealers.find((d) => d.id === state.selectedDealerId) ?? catalogue.dealers[0];
+  const daySlots = selectedDealer.slots[state.selectedDay] ?? [];
+  const selectedSlot =
+    state.selectedSlot && daySlots.includes(state.selectedSlot)
+      ? state.selectedSlot
+      : daySlots[0] ?? null;
+
+  const hasLowSeat = cfg.selectedAccessoryIds.some((id) => id.includes("low"));
+  const dynamicPrep =
+    cfg.bike.id === "himalayan-450" && hasLowSeat
+      ? `Fit 805mm Low Ride Seat (SKU 1990376) on the ${cfg.selectedVariant.name} test unit; set rear preload for ${rider.pillion} pillion check.`
+      : cfg.bike.dealer_prep_note;
+
+  return {
+    city: rider.city,
+    bikeId: cfg.bike.id,
+    bikeName: cfg.bike.name,
+    variantName: cfg.selectedVariant.name,
+    imageUrl: cfg.selectedVariant.image_url,
+    dealers: catalogue.dealers,
+    selectedDealerId: selectedDealer.id,
+    selectedDay: state.selectedDay,
+    selectedSlot,
+    prepSummary: dynamicPrep,
+  };
+}
+
+export function buildHandoffBriefProps(
+  catalogue: Catalogue,
+  rider: RiderContext,
+  state: GarageSessionState
+): HandoffBriefProps {
+  const cfg = buildConfigProps(catalogue, rider, state);
+  const finance = computeEmi(
+    cfg.breakdown.totalOnRoadInr,
+    state.downPaymentPct,
+    state.tenureMonths,
+    catalogue.financeRules.defaultInterestRateApr
+  );
+  const dealer =
+    catalogue.dealers.find((d) => d.id === state.selectedDealerId) ?? catalogue.dealers[0];
+  const daySlots = dealer.slots[state.selectedDay] ?? [];
+  const slot =
+    state.selectedSlot && daySlots.includes(state.selectedSlot)
+      ? state.selectedSlot
+      : daySlots[0] ?? "10:00 AM";
+
+  const selectedAccessories = cfg.compatibleAccessories.filter((a) =>
+    cfg.selectedAccessoryIds.includes(a.id)
+  );
+  const hasLowSeat = selectedAccessories.some((a) => a.id.includes("low"));
+
+  const checklist: string[] = [
+    hasLowSeat && cfg.bike.min_seat_height_mm < cfg.bike.std_seat_height_mm
+      ? `Fit ${cfg.bike.min_seat_height_mm}mm Low Ride Seat (SKU 1990376) before rider arrival for ${rider.riderHeight} standover reach.`
+      : cfg.bike.dealer_prep_note,
+    `Stage ${cfg.bike.name} (${cfg.selectedVariant.name}) with ${rider.city} on-road quote sheet (${formatInr(cfg.breakdown.totalOnRoadInr)}).`,
+    `Trip & ergonomics brief: ${rider.destination} (${rider.travelMonth}), ${rider.riderHeight} rider, ${rider.pillion} pillion — check rear suspension preload & two-up grab rail.`,
+  ];
+
+  if (selectedAccessories.length > 0) {
+    checklist.push(
+      `Keep Genuine Motorcycle Accessories & fitment estimate ready: ${selectedAccessories.map((a) => `${a.name} (${a.sku})`).join(", ")}.`
+    );
+  }
+
+  const bookingReference =
+    state.bookingReference ||
+    `RE-MUM-${dealer.id.replace("dealer-", "").toUpperCase()}-${state.selectedDay.slice(0, 3).toUpperCase()}`;
+
+  return {
+    bookingReference,
+    city: rider.city,
+    rider,
+    dealer,
+    day: state.selectedDay,
+    slot,
+    bikeName: cfg.bike.name,
+    variantName: cfg.selectedVariant.name,
+    variantHex: cfg.selectedVariant.hex,
+    imageUrl: cfg.selectedVariant.image_url,
+    accessories: selectedAccessories,
+    breakdown: cfg.breakdown,
+    financeSummary: {
+      downPaymentInr: finance.downPaymentInr,
+      tenureMonths: finance.tenureMonths,
+      monthlyEmiInr: finance.monthlyEmiInr,
+      aprPct: catalogue.financeRules.defaultInterestRateApr,
+    },
+    dealerPrepChecklist: checklist,
+  };
+}

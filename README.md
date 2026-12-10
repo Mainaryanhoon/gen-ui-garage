@@ -1,36 +1,31 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# The Garage — Royal Enfield Generative UI Experience
 
-## Getting Started
+Full-screen Generative UI motorcycle discovery, configuration, Mumbai on-road pricing, EMI estimation, and test-ride booking stage for Royal Enfield.
 
-First, run the development server:
+## Architecture & Day 1 Decisions
+
+- **Day 1 Gate (A2UI 1.0 vs. Locked 5-Component Zod Contract):** Locked the strict 5-component Zod contract (`ComparisonCard`, `ConfigCard`, `CalculatorCard`, `BookingCard`, `HandoffBrief`, plus `null` for off-script text replies) backed by Google ADK (`@google/adk`) and deterministic catalogue hydration in `src/lib/catalogue/builders.ts`.
+- **Two-Skin Ready:** UI components and labels are driven by `skins/re/theme.json` and `skins/re/catalogue.json`.
+- **Mumbai Fixed Demo Anchor:** Pricing (`12%` Maharashtra RTO + insurance + handling), scraped Royal Enfield ex-showroom rates (`data-price-mb`), GMA accessory SKUs, and generic Mumbai showrooms (`Dealer A – Andheri`, `Dealer B – Bandra`, `Dealer C – Lower Parel`, `Dealer D – Powai`) are anchored in `skins/re/catalogue.json`.
+- **Priya's Arrival Budget:** Deterministically derived from the configured Himalayan 450 Hanle Black build + Mumbai on-road fees + Spiti starter accessories (`₹4,04,511`) with ~₹20k headroom (`₹4,25,000`).
+- **Hidden Technical Mode:** Press `Shift + J` anywhere outside text inputs to inspect the live component spec JSON.
+
+## Local Development
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) (or pass rider hand-off query params like `/?rider=Priya&budget=425000&destination=Spiti+Valley&month=June&height=5%273%22&pillion=occasional`).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Refreshing the Royal Enfield Mumbai Scrape
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+node scripts/scrape-re.mjs
+node scripts/build-catalogue.mjs
+```
 
-## Learn More
+## Enabling Live Vertex AI (`asia-south1`) with Google ADK
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Copy `.env.example` to `.env.local` and supply `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION=asia-south1`, and `GOOGLE_APPLICATION_CREDENTIALS` (or `GEMINI_API_KEY`). Without credentials, the server runs the identical grounded tool logic deterministically.

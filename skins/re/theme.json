@@ -1,0 +1,31 @@
+{
+  "skinId": "re",
+  "brandName": "Royal Enfield",
+  "experienceTitle": "The Garage",
+  "cityLabel": "Mumbai",
+  "colors": {
+    "bgPrimary": "#090909",
+    "bgSurface": "#171717",
+    "bgElevated": "#202020",
+    "borderSubtle": "#292929",
+    "borderStrong": "#353535",
+    "accentPrimary": "#d52820",
+    "accentSecondary": "#c2aa67",
+    "textPrimary": "#f3f3f0",
+    "textMuted": "#aaa9a5",
+    "statusEligible": "#22c55e",
+    "statusWarning": "#f59e0b"
+  },
+  "typography": {
+    "displayClass": "font-display font-semibold tracking-tight",
+    "bodyClass": "font-sans"
+  },
+  "copy": {
+    "composerPlaceholder": "Type or speak once — drives both panels",
+    "emptyPromptHint": "Pick a starting point below, or type anything in the bar:",
+    "bookCta": "Book Mumbai Test Ride",
+    "configureCta": "Build & Customise",
+    "financeCta": "Estimate EMI",
+    "compareCta": "View Mumbai Lineup"
+  }
+}

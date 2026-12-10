@@ -23,6 +23,9 @@
 # misc
 .DS_Store
 *.pem
+/project (1)/
+/project (1).zip
+/_re_reference/
 
 # debug
 npm-debug.log*
@@ -39,3 +42,5 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+.agent/.env
+.agent/progress.md

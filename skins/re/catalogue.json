@@ -1,0 +1,982 @@
+{
+  "skinId": "re",
+  "city": "Mumbai",
+  "currency": "INR",
+  "scrapedAt": "2026-12-03",
+  "sourceUrl": "https://www.royalenfield.com/in/en/home/",
+  "onRoadRules": {
+    "city": "Mumbai",
+    "state": "Maharashtra",
+    "rtoRate": 0.12,
+    "insuranceEstimate": 24500,
+    "handlingFee": 2500
+  },
+  "cityRulesByCity": {
+    "Mumbai": {
+      "city": "Mumbai",
+      "state": "Maharashtra",
+      "rtoRate": 0.12,
+      "insuranceEstimate": 24500,
+      "handlingFee": 2500
+    }
+  },
+  "financeRules": {
+    "defaultInterestRateApr": 9.5,
+    "minDownPaymentPct": 0.1,
+    "maxDownPaymentPct": 0.6,
+    "defaultDownPaymentPct": 0.2,
+    "defaultTenureMonths": 36,
+    "allowedTenuresMonths": [
+      12,
+      24,
+      36,
+      48,
+      60
+    ]
+  },
+  "demoPreset": {
+    "riderName": "Priya",
+    "city": "Mumbai",
+    "style": "adventure",
+    "budgetOnRoadInr": 425000,
+    "destination": "Spiti Valley",
+    "travelMonth": "June",
+    "riderHeight": "5'3\"",
+    "pillion": "occasional",
+    "defaultBikeId": "himalayan-450",
+    "defaultVariantId": "hanle-black",
+    "defaultAccessoryIds": [
+      "low-ride-seat",
+      "touring-screen",
+      "black-rally-hand-guards",
+      "black-large-engine-guards"
+    ],
+    "calculatedBuildOnRoadInr": 404511
+  },
+  "bikes": [
+    {
+      "id": "himalayan-450",
+      "name": "Himalayan 450",
+      "category": "adventure",
+      "engine_cc": 452,
+      "power_ps": 40.02,
+      "torque_nm": 40,
+      "kerb_weight_kg": 196,
+      "ground_clearance_mm": 230,
+      "fuel_tank_l": 17,
+      "std_seat_height_mm": 825,
+      "min_seat_height_mm": 805,
+      "pillion_comfort_rating": 4,
+      "terrain_tags": [
+        "high-altitude",
+        "off-road",
+        "highway",
+        "city"
+      ],
+      "hero_image_url": "/skins/re/bikes/himalayan-450-hero.webp",
+      "source_url": "https://www.royalenfield.com/in/en/motorcycles/new-himalayan/",
+      "dealer_prep_note": "Fit 805mm Low Ride Seat before arrival; verify pillion grab-rail and touring screen clearance on test unit.",
+      "variants": [
+        {
+          "id": "hanle-black",
+          "name": "Hanle Black",
+          "hex": "#1c1d21",
+          "ex_showroom_inr": 322081,
+          "image_url": "/skins/re/bikes/himalayan-450-hanle-black.webp",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/himalayan/colors/new-studio-shots/hanle-black-tubeless/hanle-black-tubeless-000.webp"
+        },
+        {
+          "id": "kamet-white",
+          "name": "Kamet White",
+          "hex": "#e5e7eb",
+          "ex_showroom_inr": 316678,
+          "image_url": "/skins/re/bikes/himalayan-450-kamet-white.webp",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/himalayan/colors/new-studio-shots/kamet-white/kamet-white-000.webp"
+        },
+        {
+          "id": "slate-poppy-blue",
+          "name": "Slate Poppy Blue",
+          "hex": "#3b6ea5",
+          "ex_showroom_inr": 312353,
+          "image_url": "/skins/re/bikes/himalayan-450-slate-poppy-blue.webp",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/himalayan/colors/new-studio-shots/slate-poppy-blue/slate-poppy-blue-000.webp"
+        },
+        {
+          "id": "kaza-brown",
+          "name": "Kaza Brown",
+          "hex": "#8b7355",
+          "ex_showroom_inr": 308029,
+          "image_url": "/skins/re/bikes/himalayan-450-kaza-brown.webp",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/himalayan/colors/new-studio-shots/kaza-brown/kaza-brown-000.webp"
+        },
+        {
+          "id": "mana-black",
+          "name": "Mana Black",
+          "hex": "#151618",
+          "ex_showroom_inr": 339564,
+          "image_url": "/skins/re/bikes/himalayan-450-mana-black.webp",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/himalayan/colors/new-studio-shots/mana-black/mana-black-000.webp"
+        }
+      ]
+    },
+    {
+      "id": "scram-440",
+      "name": "Scram 440",
+      "category": "scrambler",
+      "engine_cc": 443,
+      "power_ps": 25.4,
+      "torque_nm": 34,
+      "kerb_weight_kg": 196,
+      "ground_clearance_mm": 200,
+      "fuel_tank_l": 15,
+      "std_seat_height_mm": 795,
+      "min_seat_height_mm": 795,
+      "pillion_comfort_rating": 4,
+      "terrain_tags": [
+        "city",
+        "highway",
+        "off-road"
+      ],
+      "hero_image_url": "/skins/re/bikes/scram-440-hero.webp",
+      "source_url": "https://www.royalenfield.com/in/en/motorcycles/scram-440/",
+      "dealer_prep_note": "Standard 795mm accessible seat height; check pillion comfort and urban agility on test ride.",
+      "variants": [
+        {
+          "id": "force-blue",
+          "name": "Force Blue",
+          "hex": "#1d4ed8",
+          "ex_showroom_inr": 232371,
+          "image_url": "/skins/re/bikes/scram-440-force-blue.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/scram-440-hero.webp"
+        },
+        {
+          "id": "force-grey",
+          "name": "Force Grey",
+          "hex": "#52525b",
+          "ex_showroom_inr": 232371,
+          "image_url": "/skins/re/bikes/scram-440-force-grey.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/scram-440-hero.webp"
+        },
+        {
+          "id": "force-teal",
+          "name": "Force Teal",
+          "hex": "#0f766e",
+          "ex_showroom_inr": 232371,
+          "image_url": "/skins/re/bikes/scram-440-force-teal.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/scram-440-hero.webp"
+        },
+        {
+          "id": "trail-green",
+          "name": "Trail Green",
+          "hex": "#166534",
+          "ex_showroom_inr": 224805,
+          "image_url": "/skins/re/bikes/scram-440-trail-green.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/scram-440-hero.webp"
+        }
+      ]
+    },
+    {
+      "id": "guerrilla-450",
+      "name": "Guerrilla 450",
+      "category": "roadster",
+      "engine_cc": 452,
+      "power_ps": 40.02,
+      "torque_nm": 40,
+      "kerb_weight_kg": 185,
+      "ground_clearance_mm": 169,
+      "fuel_tank_l": 11,
+      "std_seat_height_mm": 780,
+      "min_seat_height_mm": 780,
+      "pillion_comfort_rating": 3,
+      "terrain_tags": [
+        "city",
+        "highway"
+      ],
+      "hero_image_url": "/skins/re/bikes/guerrilla-450-hero.webp",
+      "source_url": "https://www.royalenfield.com/in/en/motorcycles/guerrilla-450/",
+      "dealer_prep_note": "Low 780mm seat height ideal for city and twisties; check rear pillion perch comfort for longer highway stints.",
+      "variants": [
+        {
+          "id": "apex-red",
+          "name": "Apex Red",
+          "hex": "#b91c1c",
+          "ex_showroom_inr": 259498,
+          "image_url": "/skins/re/bikes/guerrilla-450-apex-red.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/guerrilla-450-hero.webp"
+        },
+        {
+          "id": "apex-black",
+          "name": "Apex Black",
+          "hex": "#1c1d21",
+          "ex_showroom_inr": 269499,
+          "image_url": "/skins/re/bikes/guerrilla-450-apex-black.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/guerrilla-450-hero.webp"
+        },
+        {
+          "id": "apex-green",
+          "name": "Apex Green",
+          "hex": "#166534",
+          "ex_showroom_inr": 269499,
+          "image_url": "/skins/re/bikes/guerrilla-450-apex-green.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/guerrilla-450-hero.webp"
+        },
+        {
+          "id": "twilight-blue",
+          "name": "Twilight Blue",
+          "hex": "#2563eb",
+          "ex_showroom_inr": 259498,
+          "image_url": "/skins/re/bikes/guerrilla-450-twilight-blue.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/guerrilla-450-hero.webp"
+        },
+        {
+          "id": "shadow-ash",
+          "name": "Shadow Ash",
+          "hex": "#52525b",
+          "ex_showroom_inr": 279498,
+          "image_url": "/skins/re/bikes/guerrilla-450-shadow-ash.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/guerrilla-450-hero.webp"
+        },
+        {
+          "id": "peix-bronze",
+          "name": "Peix Bronze",
+          "hex": "#78553a",
+          "ex_showroom_inr": 279498,
+          "image_url": "/skins/re/bikes/guerrilla-450-peix-bronze.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/guerrilla-450-hero.webp"
+        },
+        {
+          "id": "smoke-silver",
+          "name": "Smoke Silver",
+          "hex": "#9ca3af",
+          "ex_showroom_inr": 279498,
+          "image_url": "/skins/re/bikes/guerrilla-450-smoke-silver.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/guerrilla-450-hero.webp"
+        },
+        {
+          "id": "brava-blue",
+          "name": "Brava Blue",
+          "hex": "#2563eb",
+          "ex_showroom_inr": 284498,
+          "image_url": "/skins/re/bikes/guerrilla-450-brava-blue.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/guerrilla-450-hero.webp"
+        }
+      ]
+    },
+    {
+      "id": "bear-650",
+      "name": "Bear 650",
+      "category": "scrambler",
+      "engine_cc": 648,
+      "power_ps": 47.4,
+      "torque_nm": 56.5,
+      "kerb_weight_kg": 216,
+      "ground_clearance_mm": 184,
+      "fuel_tank_l": 13.7,
+      "std_seat_height_mm": 830,
+      "min_seat_height_mm": 830,
+      "pillion_comfort_rating": 3,
+      "terrain_tags": [
+        "highway",
+        "off-road",
+        "city"
+      ],
+      "hero_image_url": "/skins/re/bikes/bear-650-hero.webp",
+      "source_url": "https://www.royalenfield.com/in/en/motorcycles/bear-650/",
+      "dealer_prep_note": "830mm tall scrambler stance; confirm flat-foot confidence and twin-cylinder torque feel on test loop.",
+      "variants": [
+        {
+          "id": "boardwalk-white",
+          "name": "Boardwalk White",
+          "hex": "#f3f4f6",
+          "ex_showroom_inr": 378208,
+          "image_url": "/skins/re/bikes/bear-650-boardwalk-white.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/bear-650-hero.webp"
+        },
+        {
+          "id": "wild-honey",
+          "name": "Wild Honey",
+          "hex": "#d97706",
+          "ex_showroom_inr": 383790,
+          "image_url": "/skins/re/bikes/bear-650-wild-honey.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/bear-650-hero.webp"
+        },
+        {
+          "id": "golden-shadow",
+          "name": "Golden Shadow",
+          "hex": "#a16207",
+          "ex_showroom_inr": 391598,
+          "image_url": "/skins/re/bikes/bear-650-golden-shadow.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/bear-650-hero.webp"
+        },
+        {
+          "id": "two-four-nine",
+          "name": "Two Four Nine",
+          "hex": "#b91c1c",
+          "ex_showroom_inr": 399990,
+          "image_url": "/skins/re/bikes/bear-650-two-four-nine.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/bear-650-hero.webp"
+        }
+      ]
+    },
+    {
+      "id": "classic-350",
+      "name": "Classic 350",
+      "category": "heritage",
+      "engine_cc": 349,
+      "power_ps": 20.2,
+      "torque_nm": 27,
+      "kerb_weight_kg": 195,
+      "ground_clearance_mm": 170,
+      "fuel_tank_l": 13,
+      "std_seat_height_mm": 805,
+      "min_seat_height_mm": 805,
+      "pillion_comfort_rating": 4,
+      "terrain_tags": [
+        "city",
+        "highway"
+      ],
+      "hero_image_url": "/skins/re/bikes/classic-350-hero.webp",
+      "source_url": "https://www.royalenfield.com/in/en/motorcycles/classic-350/",
+      "dealer_prep_note": "Verify touring seat and backrest ergonomics for two-up city and weekend rides.",
+      "variants": [
+        {
+          "id": "signature-white",
+          "name": "Signature White",
+          "hex": "#e5e7eb",
+          "ex_showroom_inr": 226069,
+          "image_url": "/skins/re/bikes/classic-350-signature-white.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/classic-350-hero.webp"
+        },
+        {
+          "id": "emerald",
+          "name": "Emerald",
+          "hex": "#047857",
+          "ex_showroom_inr": 226069,
+          "image_url": "/skins/re/bikes/classic-350-emerald.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/classic-350-hero.webp"
+        },
+        {
+          "id": "stealth-black",
+          "name": "Stealth Black",
+          "hex": "#111827",
+          "ex_showroom_inr": 221179,
+          "image_url": "/skins/re/bikes/classic-350-stealth-black.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/classic-350-hero.webp"
+        },
+        {
+          "id": "gun-grey",
+          "name": "Gun Grey",
+          "hex": "#64748b",
+          "ex_showroom_inr": 221179,
+          "image_url": "/skins/re/bikes/classic-350-gun-grey.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/classic-350-hero.webp"
+        },
+        {
+          "id": "gorkha-green",
+          "name": "Gorkha Green",
+          "hex": "#166534",
+          "ex_showroom_inr": 212370,
+          "image_url": "/skins/re/bikes/classic-350-gorkha-green.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/classic-350-hero.webp"
+        },
+        {
+          "id": "commando-sand",
+          "name": "Commando Sand",
+          "hex": "#a89070",
+          "ex_showroom_inr": 212370,
+          "image_url": "/skins/re/bikes/classic-350-commando-sand.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/classic-350-hero.webp"
+        },
+        {
+          "id": "medallion-bronze",
+          "name": "Medallion Bronze",
+          "hex": "#854d0e",
+          "ex_showroom_inr": 200633,
+          "image_url": "/skins/re/bikes/classic-350-medallion-bronze.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/classic-350-hero.webp"
+        },
+        {
+          "id": "madras-red",
+          "name": "Madras Red",
+          "hex": "#b91c1c",
+          "ex_showroom_inr": 196227,
+          "image_url": "/skins/re/bikes/classic-350-madras-red.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/classic-350-hero.webp"
+        },
+        {
+          "id": "redditch-red",
+          "name": "Redditch Red",
+          "hex": "#b91c1c",
+          "ex_showroom_inr": 188934,
+          "image_url": "/skins/re/bikes/classic-350-redditch-red.webp",
+          "source_image_url": "model-hero:/skins/re/bikes/classic-350-hero.webp"
+        }
+      ]
+    }
+  ],
+  "accessories": [
+    {
+      "id": "low-ride-seat",
+      "sku": "1990376",
+      "name": "Low Ride Seat (805mm)",
+      "price_inr": 3130,
+      "compatible_bike_ids": [
+        "himalayan-450"
+      ],
+      "functional_tags": [
+        "ergonomics_short_rider"
+      ],
+      "image_url": "/skins/re/accessories/low-ride-seat.jpg"
+    },
+    {
+      "id": "touring-screen",
+      "sku": "1990479",
+      "name": "Adventure Touring Screen",
+      "price_inr": 4650,
+      "compatible_bike_ids": [
+        "himalayan-450",
+        "scram-440"
+      ],
+      "functional_tags": [
+        "luggage_touring"
+      ],
+      "image_url": "/skins/re/accessories/touring-screen.jpg"
+    },
+    {
+      "id": "touring-passenger-seat",
+      "sku": "1990355",
+      "name": "Touring Passenger Seat",
+      "price_inr": 3680,
+      "compatible_bike_ids": [
+        "himalayan-450",
+        "scram-440",
+        "bear-650"
+      ],
+      "functional_tags": [
+        "pillion_comfort"
+      ],
+      "image_url": "/skins/re/accessories/touring-passenger-seat.jpg"
+    },
+    {
+      "id": "rally-rackless-soft-panniers",
+      "sku": "KXA00477",
+      "name": "Rally Rackless Soft Panniers",
+      "price_inr": 16950,
+      "compatible_bike_ids": [
+        "himalayan-450"
+      ],
+      "functional_tags": [
+        "luggage_touring"
+      ],
+      "image_url": "/skins/re/accessories/rally-rackless-soft-panniers.jpg"
+    },
+    {
+      "id": "silver-adventure-panniers",
+      "sku": "1990200",
+      "name": "Silver Adventure Panniers",
+      "price_inr": 29250,
+      "compatible_bike_ids": [
+        "himalayan-450",
+        "scram-440"
+      ],
+      "functional_tags": [
+        "luggage_touring"
+      ],
+      "image_url": "/skins/re/accessories/silver-adventure-panniers.jpg"
+    },
+    {
+      "id": "black-adventure-pannier-rails",
+      "sku": "KXA00432",
+      "name": "Black Adventure Pannier Rails",
+      "price_inr": 3900,
+      "compatible_bike_ids": [
+        "himalayan-450",
+        "scram-440"
+      ],
+      "functional_tags": [
+        "luggage_touring"
+      ],
+      "image_url": "/skins/re/accessories/black-adventure-pannier-rails.jpg"
+    },
+    {
+      "id": "black-adventure-top-box",
+      "sku": "KXA00420",
+      "name": "Black Adventure Top Box",
+      "price_inr": 22750,
+      "compatible_bike_ids": [
+        "himalayan-450",
+        "scram-440",
+        "bear-650"
+      ],
+      "functional_tags": [
+        "luggage_touring"
+      ],
+      "image_url": "/skins/re/accessories/black-adventure-top-box.jpg"
+    },
+    {
+      "id": "black-adventure-panniers",
+      "sku": "1990276",
+      "name": "Black Adventure Panniers",
+      "price_inr": 29250,
+      "compatible_bike_ids": [
+        "himalayan-450",
+        "scram-440"
+      ],
+      "functional_tags": [
+        "luggage_touring"
+      ],
+      "image_url": "/skins/re/accessories/black-adventure-panniers.jpg"
+    },
+    {
+      "id": "adventure-tank-bag",
+      "sku": "KXA00417",
+      "name": "Adventure Tank Bag",
+      "price_inr": 7300,
+      "compatible_bike_ids": [
+        "himalayan-450"
+      ],
+      "functional_tags": [
+        "luggage_touring"
+      ],
+      "image_url": "/skins/re/accessories/adventure-tank-bag.jpg"
+    },
+    {
+      "id": "black-compact-engine-guards",
+      "sku": "KXA00476",
+      "name": "Black Compact Engine Guards",
+      "price_inr": 3700,
+      "compatible_bike_ids": [
+        "himalayan-450",
+        "guerrilla-450"
+      ],
+      "functional_tags": [
+        "protection"
+      ],
+      "image_url": "/skins/re/accessories/black-compact-engine-guards.jpg"
+    },
+    {
+      "id": "black-radiator-guard",
+      "sku": "KXA00493",
+      "name": "Black Radiator Guard",
+      "price_inr": 1950,
+      "compatible_bike_ids": [
+        "himalayan-450"
+      ],
+      "functional_tags": [
+        "protection"
+      ],
+      "image_url": "/skins/re/accessories/black-radiator-guard.jpg"
+    },
+    {
+      "id": "black-large-engine-guards",
+      "sku": "KXA00437",
+      "name": "Black Large Engine Guards",
+      "price_inr": 4650,
+      "compatible_bike_ids": [
+        "himalayan-450",
+        "scram-440"
+      ],
+      "functional_tags": [
+        "protection"
+      ],
+      "image_url": "/skins/re/accessories/black-large-engine-guards.jpg"
+    },
+    {
+      "id": "black-rally-hand-guards",
+      "sku": "KXA00426",
+      "name": "Black Rally Hand Guards",
+      "price_inr": 4350,
+      "compatible_bike_ids": [
+        "himalayan-450",
+        "scram-440"
+      ],
+      "functional_tags": [
+        "protection"
+      ],
+      "image_url": "/skins/re/accessories/black-rally-hand-guards.jpg"
+    },
+    {
+      "id": "black-urban-seat",
+      "sku": "KXA00474",
+      "name": "Black Urban Seat",
+      "price_inr": 5110,
+      "compatible_bike_ids": [
+        "guerrilla-450"
+      ],
+      "functional_tags": [
+        "comfort_seat"
+      ],
+      "image_url": "/skins/re/accessories/black-urban-seat.jpg"
+    },
+    {
+      "id": "tinted-tall-flyscreen",
+      "sku": "1990542",
+      "name": "Tinted Tall Flyscreen",
+      "price_inr": 2610,
+      "compatible_bike_ids": [
+        "bear-650"
+      ],
+      "functional_tags": [
+        "luggage_touring"
+      ],
+      "image_url": "/skins/re/accessories/tinted-tall-flyscreen.jpg"
+    },
+    {
+      "id": "black-style-2-bar-end-mirrors",
+      "sku": "KXA00281",
+      "name": "Black Style 2 Bar End Mirrors",
+      "price_inr": 4000,
+      "compatible_bike_ids": [
+        "classic-350",
+        "guerrilla-450",
+        "bear-650"
+      ],
+      "functional_tags": [
+        "utility"
+      ],
+      "image_url": "/skins/re/accessories/black-style-2-bar-end-mirrors.jpg"
+    },
+    {
+      "id": "brown-and-black-deluxe-footpegs",
+      "sku": "KXA00182",
+      "name": "Brown And Black Deluxe Footpegs",
+      "price_inr": 2610,
+      "compatible_bike_ids": [
+        "classic-350"
+      ],
+      "functional_tags": [
+        "utility"
+      ],
+      "image_url": "/skins/re/accessories/brown-and-black-deluxe-footpegs.jpg"
+    },
+    {
+      "id": "brown-and-silver-deluxe-footpegs",
+      "sku": "KXA00181",
+      "name": "Brown And Silver Deluxe Footpegs",
+      "price_inr": 2610,
+      "compatible_bike_ids": [
+        "classic-350"
+      ],
+      "functional_tags": [
+        "utility"
+      ],
+      "image_url": "/skins/re/accessories/brown-and-silver-deluxe-footpegs.jpg"
+    },
+    {
+      "id": "brown-handlebar-grips",
+      "sku": "KXA00189",
+      "name": "Brown Handlebar Grips",
+      "price_inr": 970,
+      "compatible_bike_ids": [
+        "classic-350"
+      ],
+      "functional_tags": [
+        "utility"
+      ],
+      "image_url": "/skins/re/accessories/brown-handlebar-grips.jpg"
+    },
+    {
+      "id": "brown-foot-control-rubbers",
+      "sku": "KXA00183",
+      "name": "Brown Foot Control Rubbers",
+      "price_inr": 580,
+      "compatible_bike_ids": [
+        "classic-350"
+      ],
+      "functional_tags": [
+        "utility"
+      ],
+      "image_url": "/skins/re/accessories/brown-foot-control-rubbers.jpg"
+    },
+    {
+      "id": "silver-deluxe-footpegs",
+      "sku": "KXA00030",
+      "name": "Silver Deluxe Footpegs",
+      "price_inr": 2610,
+      "compatible_bike_ids": [
+        "classic-350"
+      ],
+      "functional_tags": [
+        "utility"
+      ],
+      "image_url": "/skins/re/accessories/silver-deluxe-footpegs.jpg"
+    },
+    {
+      "id": "bar-end-mirror-mounts",
+      "sku": "KXA00485",
+      "name": "Bar End Mirror Mounts",
+      "price_inr": 670,
+      "compatible_bike_ids": [
+        "guerrilla-450",
+        "bear-650"
+      ],
+      "functional_tags": [
+        "utility"
+      ],
+      "image_url": "/skins/re/accessories/bar-end-mirror-mounts.jpg"
+    },
+    {
+      "id": "black-tapered-mirrors",
+      "sku": "KXA00276",
+      "name": "Black Tapered Mirrors",
+      "price_inr": 4650,
+      "compatible_bike_ids": [
+        "guerrilla-450",
+        "bear-650",
+        "scram-440"
+      ],
+      "functional_tags": [
+        "utility"
+      ],
+      "image_url": "/skins/re/accessories/black-tapered-mirrors.jpg"
+    },
+    {
+      "id": "black-round-mirrors",
+      "sku": "KXA00435",
+      "name": "Black Round Mirrors",
+      "price_inr": 4500,
+      "compatible_bike_ids": [
+        "guerrilla-450",
+        "bear-650"
+      ],
+      "functional_tags": [
+        "utility"
+      ],
+      "image_url": "/skins/re/accessories/black-round-mirrors.jpg"
+    },
+    {
+      "id": "black-round-bar-end-mirrors",
+      "sku": "KXA00461",
+      "name": "Black Round Bar End Mirrors",
+      "price_inr": 4500,
+      "compatible_bike_ids": [
+        "guerrilla-450",
+        "bear-650"
+      ],
+      "functional_tags": [
+        "utility"
+      ],
+      "image_url": "/skins/re/accessories/black-round-bar-end-mirrors.jpg"
+    },
+    {
+      "id": "black-brown-handlebar-brace-pad",
+      "sku": "1990538",
+      "name": "Black/ Brown Handlebar Brace Pad",
+      "price_inr": 920,
+      "compatible_bike_ids": [
+        "bear-650"
+      ],
+      "functional_tags": [
+        "utility"
+      ],
+      "image_url": "/skins/re/accessories/black-brown-handlebar-brace-pad.jpg"
+    },
+    {
+      "id": "black-bar-end-finishers",
+      "sku": "KXA00271",
+      "name": "Black Bar End Finishers",
+      "price_inr": 1120,
+      "compatible_bike_ids": [
+        "bear-650"
+      ],
+      "functional_tags": [
+        "utility"
+      ],
+      "image_url": "/skins/re/accessories/black-bar-end-finishers.jpg"
+    },
+    {
+      "id": "handguards",
+      "sku": "1990527",
+      "name": "Handguards",
+      "price_inr": 4160,
+      "compatible_bike_ids": [
+        "bear-650"
+      ],
+      "functional_tags": [
+        "protection"
+      ],
+      "image_url": "/skins/re/accessories/handguards.jpg"
+    },
+    {
+      "id": "silver-front-reservoir-cap",
+      "sku": "1990651",
+      "name": "Silver Front Reservoir Cap",
+      "price_inr": 820,
+      "compatible_bike_ids": [
+        "scram-440"
+      ],
+      "functional_tags": [
+        "utility"
+      ],
+      "image_url": "/skins/re/accessories/silver-front-reservoir-cap.jpg"
+    },
+    {
+      "id": "top-box-waterproof-inner-bag",
+      "sku": "KXA00294",
+      "name": "Top Box Waterproof Inner Bag",
+      "price_inr": 2630,
+      "compatible_bike_ids": [
+        "scram-440"
+      ],
+      "functional_tags": [
+        "luggage_touring"
+      ],
+      "image_url": "/skins/re/accessories/top-box-waterproof-inner-bag.jpg"
+    },
+    {
+      "id": "silver-adventure-top-box",
+      "sku": "KXA00433",
+      "name": "Silver Adventure Top Box",
+      "price_inr": 22750,
+      "compatible_bike_ids": [
+        "scram-440"
+      ],
+      "functional_tags": [
+        "luggage_touring"
+      ],
+      "image_url": "/skins/re/accessories/silver-adventure-top-box.jpg"
+    }
+  ],
+  "dealers": [
+    {
+      "id": "dealer-a",
+      "name": "Dealer A – Andheri",
+      "city": "Mumbai",
+      "area": "Andheri West",
+      "slots": {
+        "Saturday": [
+          "10:00 AM",
+          "12:00 PM",
+          "3:00 PM",
+          "5:00 PM"
+        ],
+        "Sunday": [
+          "11:00 AM",
+          "2:30 PM",
+          "4:30 PM"
+        ]
+      }
+    },
+    {
+      "id": "dealer-b",
+      "name": "Dealer B – Bandra",
+      "city": "Mumbai",
+      "area": "Bandra West",
+      "slots": {
+        "Saturday": [
+          "10:30 AM",
+          "1:00 PM",
+          "4:00 PM"
+        ],
+        "Sunday": [
+          "11:30 AM",
+          "3:30 PM"
+        ]
+      }
+    },
+    {
+      "id": "dealer-c",
+      "name": "Dealer C – Lower Parel",
+      "city": "Mumbai",
+      "area": "Lower Parel",
+      "slots": {
+        "Saturday": [
+          "11:00 AM",
+          "2:00 PM",
+          "4:30 PM"
+        ],
+        "Sunday": [
+          "12:00 PM",
+          "4:00 PM"
+        ]
+      }
+    },
+    {
+      "id": "dealer-d",
+      "name": "Dealer D – Powai",
+      "city": "Mumbai",
+      "area": "Powai",
+      "slots": {
+        "Saturday": [
+          "10:00 AM",
+          "1:30 PM",
+          "3:30 PM",
+          "5:30 PM"
+        ],
+        "Sunday": [
+          "10:30 AM",
+          "3:00 PM"
+        ]
+      }
+    }
+  ],
+  "offScriptPolicies": [
+    {
+      "topic": "apparel_helmets",
+      "keywords": [
+        "helmet",
+        "jacket",
+        "gloves",
+        "boots",
+        "riding gear",
+        "apparel",
+        "armour",
+        "armor",
+        "visor",
+        "lid"
+      ],
+      "reply": "Riding gear, helmets, and apparel aren't part of the motorcycle configurator. I can help you configure a build, compare Mumbai on-road pricing, or reserve a weekend test ride here."
+    },
+    {
+      "topic": "rentals_tours",
+      "keywords": [
+        "rent",
+        "rental",
+        "hire",
+        "guided tour",
+        "tour package",
+        "leh tour",
+        "spiti tour",
+        "self-drive",
+        "road trip package"
+      ],
+      "reply": "Motorcycle rentals and guided tour packages aren't connected here. I can compare eligible motorcycles for Spiti, fit the 805mm low seat and luggage accessories, estimate Mumbai on-road EMI, or book a test ride slot."
+    },
+    {
+      "topic": "service_rsa",
+      "keywords": [
+        "service",
+        "rsa",
+        "roadside assistance",
+        "oil change",
+        "warranty claim",
+        "spare parts",
+        "service center",
+        "servicing",
+        "breakdown"
+      ],
+      "reply": "Service schedules and roadside assistance aren't connected to this configurator. I can help with your motorcycle build, check EMI, or lock a weekend test ride slot in Mumbai."
+    },
+    {
+      "topic": "competitors_ev",
+      "keywords": [
+        "ktm",
+        "triumph",
+        "bmw",
+        "harley",
+        "bajaj",
+        "honda",
+        "yamaha",
+        "tvs",
+        "suzuki",
+        "kawasaki",
+        "electric",
+        "ev",
+        "flying flea",
+        "electric motorcycle",
+        "battery"
+      ],
+      "reply": "This configurator only covers Royal Enfield motorcycles in the Mumbai showroom catalogue. I can compare the Himalayan 450, Scram 440, Guerrilla 450, Bear 650, or Classic 350 with Mumbai on-road pricing."
+    }
+  ]
+}
