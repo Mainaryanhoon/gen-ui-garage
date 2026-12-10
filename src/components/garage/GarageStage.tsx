@@ -10,6 +10,7 @@ import {
   Shield,
 } from "lucide-react";
 import { ArrivalBikeCarousel } from "@/components/garage/ArrivalBikeCarousel";
+import { GarageLoader } from "@/components/garage/GarageLoader";
 import { BookingCard } from "@/components/garage/BookingCard";
 import { BrandMark } from "@/components/garage/BrandMark";
 import { ShowroomCopy } from "@/components/garage/ShowroomCopy";
@@ -64,6 +65,8 @@ interface Props {
   externalPromptTrigger?: { id: string; text: string } | null;
   onMirrorToLegacyChat?: (payload: { userText: string }) => void;
   onUserActivity?: () => void;
+  onBusyChange?: (busy: boolean) => void;
+  onRiderChange?: (rider: RiderContext) => void;
 }
 
 interface StoredSnapshot {
@@ -96,6 +99,8 @@ export function GarageStage({
   externalPromptTrigger = null,
   onMirrorToLegacyChat,
   onUserActivity,
+  onBusyChange,
+  onRiderChange,
 }: Props) {
   const sessionKey = useMemo(
     () => (initialRider.riderName !== "Rider" ? `handoff_${initialRider.riderName.toLowerCase()}` : "cold_mumbai"),
@@ -117,6 +122,14 @@ export function GarageStage({
   const pendingExtPrompt = useRef<string | null>(null);
   const adkSessionSuffix = useRef(safeUuid());
   sessionStateRef.current = sessionState;
+
+  useEffect(() => {
+    onBusyChange?.(isSending);
+  }, [isSending, onBusyChange]);
+
+  useEffect(() => {
+    onRiderChange?.(rider);
+  }, [rider, onRiderChange]);
 
   // Restore persisted sessionSnapshot from sessionStorage on mount
   useEffect(() => {
@@ -389,6 +402,19 @@ export function GarageStage({
     });
   }
 
+  function handleSelectBike(bikeId: string) {
+    const bike = catalogue.bikes.find((b) => b.id === bikeId);
+    if (!bike) return;
+    const nextState: GarageSessionState = {
+      ...sessionState,
+      selectedBikeId: bike.id,
+      selectedVariantId: bike.variants[0].id,
+      selectedAccessoryIds: [],
+    };
+    setSessionState(nextState);
+    handleTransition("ConfigCard", nextState);
+  }
+
   function handleLockWeekend() {
     const snap = buildBtrReadiness(catalogue, rider, sessionState);
     const nextState: GarageSessionState = {
@@ -460,10 +486,13 @@ export function GarageStage({
 
   return (
     <div
-      className={`flex flex-col bg-[#090909] text-[#f3f3f0] ${
+      className={`relative flex flex-col bg-[#090909] text-[#f3f3f0] ${
         embedded ? "h-full min-h-0 overflow-y-auto" : "min-h-dvh"
       }`}
     >
+      {isSending && (
+        <GarageLoader label="Tailoring your setup..." fullscreen={!embedded} />
+      )}
       {!embedded && <div className="h-1 w-full bg-[#d52820]" aria-hidden="true" />}
 
       <header className="border-b border-[#292929] bg-[#111111]">
@@ -500,7 +529,7 @@ export function GarageStage({
                 className="inline-flex items-center gap-1.5 border border-[#353535] bg-[#171717] px-2.5 py-1 font-mono text-[11px] text-[#aaa9a5] hover:border-[#c2aa67] hover:text-[#c2aa67] transition-colors cursor-pointer"
               >
                 <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Shift+J</span>
+                <span title="⇧J">Tech Mode</span>
               </button>
             </div>
           </div>
@@ -509,7 +538,13 @@ export function GarageStage({
         <div className={embedded ? "bg-[#0e0e0e]" : "border-t border-[#292929] bg-[#0e0e0e]"}>
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#b3b3b3]">
-              <RiderContextPills rider={rider} onChange={handleRiderContextChange} />
+              <RiderContextPills
+                rider={rider}
+                catalogue={catalogue}
+                selectedBikeId={sessionState.selectedBikeId}
+                onChange={handleRiderContextChange}
+                onSelectBike={handleSelectBike}
+              />
               {!isDiscovery && (
                 <span className="text-[#f5f5f5] font-medium">
                   {activeBikeObj.name} ({activeVariantObj.name})
@@ -551,7 +586,7 @@ export function GarageStage({
       >
         <div aria-live="polite" className="space-y-1">
           <p className="re-eyebrow text-[#c2aa67]">
-            {editorialEyebrow || "Mumbai Showroom"}
+            {editorialEyebrow || `${rider.city} Showroom`}
           </p>
           <ShowroomCopy text={agentResponse.assistantMessage} compact={embedded} />
         </div>
@@ -742,8 +777,8 @@ export function GarageStage({
         {agentResponse.component === null && isDiscovery && (
           <section
             aria-labelledby="discovery-heading"
-            className={`relative flex min-h-[460px] flex-col justify-between overflow-hidden border border-[#292929] bg-[#0b0b0c] ${
-              embedded ? "p-4 pb-16" : "p-6 pb-20 sm:p-8 sm:pb-20"
+            className={`relative flex min-h-[320px] flex-1 flex-col justify-between overflow-hidden border border-[#292929] bg-[#0b0b0c] ${
+              embedded ? "p-4 pb-14" : "p-6 pb-20 sm:p-8 sm:pb-20"
             }`}
           >
             <ArrivalBikeCarousel catalogue={catalogue} className="z-0" interactiveDots />

@@ -75,7 +75,7 @@ export function createColdRiderContext(catalogue: Catalogue): RiderContext {
     city: catalogue.city,
     style: "open",
     budgetOnRoadInr: 450000,
-    destination: "Mumbai & Beyond",
+    destination: "Open riding",
     travelMonth: "Flexible",
     riderHeight: "Standard",
     pillion: "solo",

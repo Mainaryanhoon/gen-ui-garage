@@ -18,6 +18,34 @@
       "rtoRate": 0.12,
       "insuranceEstimate": 24500,
       "handlingFee": 2500
+    },
+    "Pune": {
+      "city": "Pune",
+      "state": "Maharashtra",
+      "rtoRate": 0.12,
+      "insuranceEstimate": 14200,
+      "handlingFee": 2500
+    },
+    "Delhi": {
+      "city": "Delhi",
+      "state": "Delhi",
+      "rtoRate": 0.08,
+      "insuranceEstimate": 13800,
+      "handlingFee": 2500
+    },
+    "Bengaluru": {
+      "city": "Bengaluru",
+      "state": "Karnataka",
+      "rtoRate": 0.17,
+      "insuranceEstimate": 15000,
+      "handlingFee": 2500
+    },
+    "Kolkata": {
+      "city": "Kolkata",
+      "state": "West Bengal",
+      "rtoRate": 0.1,
+      "insuranceEstimate": 14000,
+      "handlingFee": 2500
     }
   },
   "financeRules": {

@@ -148,6 +148,24 @@ try {
   assert(!/\b(adk|gemini|vertex|api key)\b/i.test(legacy.reply), 'legacy-chat reply must stay in plain words');
   console.log('5. /api/legacy-chat grounded reply + linkLabel verified');
 
+  const garageParity = await fetch(`${BASE_URL}/api/garage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: 'api-price-parity',
+      action: 'prompt',
+      message: 'Suggest a bike under 3 lakh in Mumbai',
+    }),
+  }).then((r) => r.json());
+  const garageClassic = garageParity.response.props.items.find((i) => i.bikeId === 'classic-350');
+  const formattedClassic = garageClassic.startingOnRoadInr.toLocaleString('en-IN');
+  assert(
+    String(legacy.reply).includes(formattedClassic),
+    `Price parity: left chatbot must quote same Classic on-road ${formattedClassic}, got ${legacy.reply.slice(0, 200)}`
+  );
+  assert(!/Mumbai & Beyond/.test(JSON.stringify(garageParity.response.props)), 'Must not leak Mumbai & Beyond');
+  console.log('5b. Left/right on-road price parity + city copy verified');
+
   const priyaRes = await fetch(`${BASE_URL}/api/garage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

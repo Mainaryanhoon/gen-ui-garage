@@ -183,7 +183,7 @@ export const RiderContextSchema = z.object({
   city: z.string().default("Mumbai"),
   style: z.string().default("open"),
   budgetOnRoadInr: z.number().default(450000),
-  destination: z.string().default("Mumbai & Beyond"),
+  destination: z.string().default("Open riding"),
   travelMonth: z.string().default("Flexible"),
   riderHeight: z.string().default("Standard"),
   pillion: z.string().default("solo"),

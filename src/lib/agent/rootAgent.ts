@@ -21,6 +21,7 @@ import {
   computeOnRoadBreakdown,
   formatInr,
 } from "@/lib/catalogue/builders";
+import { parseCityFromText } from "@/lib/catalogue/cityPricing";
 import {
   buildAccessorySelectionForBike,
   matchVariantForColorQuery,
@@ -130,9 +131,11 @@ function compactComparisonCopy(
       ? `${rider.riderHeight} reach for `
       : "";
   const terrain =
-    rider.destination && rider.destination !== "Mumbai & Beyond"
+    rider.destination &&
+    rider.destination !== "Open riding" &&
+    rider.destination !== "Mumbai & Beyond"
       ? rider.destination
-      : "Mumbai riding";
+      : `${rider.city} riding`;
   const second = secondName ? ` ${secondName} is next if you want an alternative.` : "";
   return `${topName} is TOP FIT for ${reach}${terrain} under ₹${rider.budgetOnRoadInr.toLocaleString("en-IN")} on-road in Mumbai.${second}`;
 }
@@ -227,10 +230,10 @@ function parseRiderUpdatesFromText(
     lower.includes("commute") ||
     lower.includes("everyday")
   ) {
-    nextRider.destination = "Mumbai daily commute";
+    nextRider.destination = `${nextRider.city} daily commute`;
     detectedFields.push("destination");
   } else if (lower.includes("weekend")) {
-    nextRider.destination = "Mumbai & Beyond weekend rides";
+    nextRider.destination = "Weekend rides";
     detectedFields.push("destination");
   } else if (
     lower.includes("western ghat") ||
@@ -303,6 +306,12 @@ function parseRiderUpdatesFromText(
         }
       }
     }
+  }
+
+  const cityHit = parseCityFromText(text);
+  if (cityHit) {
+    nextRider.city = cityHit;
+    detectedFields.push("city");
   }
 
   return { nextRider, detectedFields };
@@ -765,6 +774,7 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
         selectedSlot: input.state.selectedSlot,
         bookingReference: input.state.bookingReference,
         budgetOnRoadInr: promptRider.budgetOnRoadInr,
+        city: promptRider.city,
         destination: promptRider.destination,
         travelMonth: promptRider.travelMonth,
         riderHeight: promptRider.riderHeight,
@@ -820,6 +830,7 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
 
       const nextRider: RiderContext = {
         ...promptRider,
+        ...(typeof st.city === "string" ? { city: st.city } : {}),
         ...(typeof st.destination === "string" ? { destination: st.destination } : {}),
         ...(typeof st.travelMonth === "string" ? { travelMonth: st.travelMonth } : {}),
         ...(typeof st.riderHeight === "string" ? { riderHeight: st.riderHeight } : {}),

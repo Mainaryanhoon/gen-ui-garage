@@ -203,7 +203,7 @@ try {
   assert(/rent|tour|showroom|catalogue|outside/i.test(off), "Off-script rental reply");
   await page.getByRole("button", { name: /Full Garage/i }).click();
   await page.waitForTimeout(200);
-  await page.getByRole("button", { name: /Split 50\/50/i }).click();
+  await page.getByRole("button", { name: /Present vs Future/i }).click();
   await page.reload({ waitUntil: "networkidle" });
   console.log("✓ 10. Off-script + view toggle + reload");
 
@@ -275,10 +275,47 @@ try {
   await page.waitForSelector("#handoff-heading", { timeout: 20000 });
   console.log("✓ 14. Priya persona → EMI → Saturday → HandoffBrief");
 
+  // 15. Left mock site navigation
+  await page.goto(BASE_URL, { waitUntil: "networkidle" });
+  const modelsNav = page.getByTestId("brochure-nav-models");
+  if (await modelsNav.count()) {
+    await modelsNav.click();
+    await page.waitForSelector("[data-testid='brochure-page-models']", { timeout: 8000 });
+    assert(
+      await page.getByTestId("brochure-context-banner").isVisible(),
+      "Mock site must show context-not-carried banner"
+    );
+  }
+  console.log("✓ 15. Left-pane mock Models navigation");
+
+  // 16. Config hotspot unlit then lit
+  await askSharedBar(page, "configure Classic 350 Stealth Black");
+  await page.waitForSelector("#config-heading", { timeout: 20000 });
+  const fitted = page.locator("[data-testid='accessory-row'][aria-pressed='true']");
+  const fittedCount = await fitted.count();
+  for (let i = 0; i < fittedCount; i++) {
+    await fitted.first().click();
+    await page.waitForTimeout(200);
+  }
+  assert(
+    (await page.locator("[data-hotspot-lit='true']").count()) === 0,
+    "Zero accessories must show zero lit hotspots"
+  );
+  const accRow = page.getByTestId("accessory-row").first();
+  if (await accRow.count()) {
+    await accRow.click();
+    await page.waitForTimeout(400);
+    assert(
+      (await page.locator("[data-hotspot-lit='true']").count()) >= 1,
+      "Selecting an accessory must light a hotspot"
+    );
+  }
+  console.log("✓ 16. Config hotspot unlit/lit");
+
   assert(consoleErrors.length === 0, `Console errors: ${consoleErrors.join(" | ")}`);
   assert(failedImages.length === 0, `Broken images: ${failedImages.join(" | ")}`);
 
-  console.log("\n✅ ALL 14 QA AGENT SCENARIOS PASSED");
+  console.log("\n✅ ALL 16 QA AGENT SCENARIOS PASSED");
   await browser.close();
 } catch (err) {
   console.error("\n❌ QA AGENT FAILED:", err.message);

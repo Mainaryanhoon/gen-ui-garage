@@ -10,6 +10,7 @@ import { getCatalogue } from "@/lib/catalogue/reCatalogue";
 interface LegacyChatRequest {
   skinId?: string;
   message: string;
+  city?: string;
   history?: Array<{ role: "user" | "assistant"; text: string }>;
 }
 
@@ -52,24 +53,29 @@ function parseFinanceIntent(message: string): {
   return { tenureMonths, downPaymentInr, wantsLineupOptions };
 }
 
-function quoteBike(catalogue: ReturnType<typeof getCatalogue>, bikeId: string) {
+function quoteBike(catalogue: ReturnType<typeof getCatalogue>, bikeId: string, city?: string) {
   const bike = catalogue.bikes.find((b) => b.id === bikeId) ?? catalogue.bikes[0];
-  const variant = bike.variants[0];
+  const variant = [...bike.variants].sort((a, b) => a.ex_showroom_inr - b.ex_showroom_inr)[0];
   const breakdown = computeOnRoadBreakdown(
     catalogue,
     variant.ex_showroom_inr,
     0,
-    catalogue.city
+    city || catalogue.city
   );
   return { bike, variant, breakdown };
 }
 
-function deterministicGroundedReply(skinId: string, message: string): LegacyChatResponse {
+function deterministicGroundedReply(
+  skinId: string,
+  message: string,
+  city?: string
+): LegacyChatResponse {
   const catalogue = getCatalogue(skinId);
+  const pricingCity = city || catalogue.city;
   const q = (message || "").toLowerCase();
-  const himalayan = quoteBike(catalogue, "himalayan-450");
-  const scram = quoteBike(catalogue, "scram-440");
-  const classic = quoteBike(catalogue, "classic-350");
+  const himalayan = quoteBike(catalogue, "himalayan-450", pricingCity);
+  const scram = quoteBike(catalogue, "scram-440", pricingCity);
+  const classic = quoteBike(catalogue, "classic-350", pricingCity);
 
   if (/(helmet|jacket|glove|apparel|riding gear)/.test(q)) {
     return {
@@ -111,7 +117,7 @@ function deterministicGroundedReply(skinId: string, message: string): LegacyChat
         ? formatInr(finance.downPaymentInr)
         : "your chosen down payment";
       return {
-        reply: `At ${dpLabel} down over ${finance.tenureMonths} months (${apr}% APR, ${catalogue.city} on-road starting prices): ${summary}. Adjust tenure and down payment on our calculator page:`,
+        reply: `At ${dpLabel} down over ${finance.tenureMonths} months (${apr}% APR, ${pricingCity} on-road starting prices): ${summary}. Adjust tenure and down payment on our calculator page:`,
         linkLabel: "Open EMI Calculator Page ↗",
       };
     }
@@ -124,14 +130,14 @@ function deterministicGroundedReply(skinId: string, message: string): LegacyChat
       maxDp
     );
     return {
-      reply: `For the ${himalayan.bike.name} (₹${himalayan.breakdown.totalOnRoadInr.toLocaleString("en-IN")} on-road ${catalogue.city}), with 20% down over ${finance.tenureMonths} months at ${apr}% p.a., estimated EMI is ₹${emi.monthlyEmiInr.toLocaleString("en-IN")}/month. You can adjust tenure and down payment on our calculator page:`,
+      reply: `For the ${himalayan.bike.name} (₹${himalayan.breakdown.totalOnRoadInr.toLocaleString("en-IN")} on-road ${pricingCity}), with 20% down over ${finance.tenureMonths} months at ${apr}% p.a., estimated EMI is ₹${emi.monthlyEmiInr.toLocaleString("en-IN")}/month. You can adjust tenure and down payment on our calculator page:`,
       linkLabel: "Open EMI Calculator Page ↗",
     };
   }
 
   if (/(test ride|saturday|sunday|book|dealer|slot|showroom)/.test(q)) {
     return {
-      reply: `You can schedule a weekend test ride in ${catalogue.city} across local dealerships by filling out the online test ride request form:`,
+      reply: `You can schedule a weekend test ride in ${pricingCity} across local dealerships by filling out the online test ride request form:`,
       linkLabel: "Open Test Ride Lead Form ↗",
     };
   }
@@ -147,13 +153,13 @@ function deterministicGroundedReply(skinId: string, message: string): LegacyChat
   const under3L = budgetMatch && Number.parseFloat(budgetMatch[1]) <= 3;
   if (under3L || /(under 3|3 lakh)/.test(q)) {
     return {
-      reply: `Under ₹3 lakh on-road in ${catalogue.city}, the ${classic.bike.name} (₹${classic.breakdown.totalOnRoadInr.toLocaleString("en-IN")}) and ${scram.bike.name} (₹${scram.breakdown.totalOnRoadInr.toLocaleString("en-IN")}) fit the cap. The ${himalayan.bike.name} starts at ₹${himalayan.breakdown.totalOnRoadInr.toLocaleString("en-IN")} on-road. Full specifications are on our website:`,
+      reply: `Under ₹3 lakh on-road in ${pricingCity}, the ${classic.bike.name} (on-road ₹${classic.breakdown.totalOnRoadInr.toLocaleString("en-IN")}) and ${scram.bike.name} (on-road ₹${scram.breakdown.totalOnRoadInr.toLocaleString("en-IN")}) fit the cap. The ${himalayan.bike.name} starts at on-road ₹${himalayan.breakdown.totalOnRoadInr.toLocaleString("en-IN")}. Full specifications are on our website:`,
       linkLabel: "Compare Motorcycles Page ↗",
     };
   }
 
   return {
-    reply: `Based on our ${catalogue.city} lineup, the ${himalayan.bike.name} starts at ₹${himalayan.breakdown.totalOnRoadInr.toLocaleString("en-IN")} on-road (${himalayan.bike.ground_clearance_mm}mm clearance, ${himalayan.bike.min_seat_height_mm}mm low seat option) and the ${scram.bike.name} starts at ₹${scram.breakdown.totalOnRoadInr.toLocaleString("en-IN")} on-road (${scram.bike.std_seat_height_mm}mm seat). You can compare full specifications on our website:`,
+    reply: `Based on our ${pricingCity} lineup, the ${himalayan.bike.name} starts at on-road ₹${himalayan.breakdown.totalOnRoadInr.toLocaleString("en-IN")} (${himalayan.bike.ground_clearance_mm}mm clearance, ${himalayan.bike.min_seat_height_mm}mm low seat option) and the ${scram.bike.name} starts at on-road ₹${scram.breakdown.totalOnRoadInr.toLocaleString("en-IN")} (${scram.bike.std_seat_height_mm}mm seat). You can compare full specifications on our website:`,
     linkLabel: "Compare Motorcycles Page ↗",
   };
 }
@@ -170,86 +176,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const catalogue = getCatalogue(skinId);
-    const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-
-    if (!apiKey) {
-      return NextResponse.json(deterministicGroundedReply(skinId, message));
-    }
-
-    const compactCatalogue = {
-      city: catalogue.city,
-      financeApr: catalogue.financeRules.defaultInterestRateApr,
-      bikes: catalogue.bikes.map((b) => {
-        const base = computeOnRoadBreakdown(
-          catalogue,
-          b.variants[0].ex_showroom_inr,
-          0,
-          catalogue.city
-        );
-        return {
-          name: b.name,
-          category: b.category,
-          exShowroomInr: b.variants[0].ex_showroom_inr,
-          startingOnRoadInr: base.totalOnRoadInr,
-          seatHeightMm: b.std_seat_height_mm,
-          lowSeatMm: b.min_seat_height_mm,
-          clearanceMm: b.ground_clearance_mm,
-          weightKg: b.kerb_weight_kg,
-        };
-      }),
-      accessories: catalogue.accessories.slice(0, 8).map((a) => ({
-        name: a.name,
-        priceInr: a.price_inr,
-      })),
-    };
-
-    const systemPrompt = `You are a competent, helpful website chatbot embedded on a traditional static brochure site.
-Answer accurately in 2-3 concise plain-text sentences using ONLY this grounded catalogue JSON: ${JSON.stringify(compactCatalogue)}.
-Never invent prices or specs. Never mention AI frameworks, APIs, or internal tools.
-If the user asks about helmets, apparel, rentals, service, or other-brand bikes, say those are outside this catalogue and still offer a relevant site page.
-Return ONLY valid JSON: {"reply": string, "linkLabel": string}
-Choose linkLabel from: "Compare Motorcycles Page ↗", "Open Make It Yours Configurator ↗", "Open EMI Calculator Page ↗", "Open Test Ride Lead Form ↗", or "Explore Models Page ↗".`;
-
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: [
-            ...(body.history ?? []).slice(-4).map((h) => ({
-              role: h.role === "assistant" ? "model" : "user",
-              parts: [{ text: h.text }],
-            })),
-            { role: "user", parts: [{ text: message }] },
-          ],
-          generationConfig: {
-            responseMimeType: "application/json",
-            temperature: 0.2,
-          },
-        }),
-      }
-    );
-
-    if (!geminiRes.ok) {
-      return NextResponse.json(deterministicGroundedReply(skinId, message));
-    }
-
-    const data = await geminiRes.json();
-    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (typeof raw !== "string") {
-      return NextResponse.json(deterministicGroundedReply(skinId, message));
-    }
-    const parsed = JSON.parse(raw) as Partial<LegacyChatResponse>;
-    if (parsed?.reply && parsed?.linkLabel) {
-      return NextResponse.json({
-        reply: parsed.reply,
-        linkLabel: parsed.linkLabel,
-      });
-    }
-    return NextResponse.json(deterministicGroundedReply(skinId, message));
+    const pricingCity = body.city || getCatalogue(skinId).city;
+    return NextResponse.json(deterministicGroundedReply(skinId, message, pricingCity));
   } catch {
     return NextResponse.json(deterministicGroundedReply("re", "compare lineup"));
   }

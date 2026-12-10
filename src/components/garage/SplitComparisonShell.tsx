@@ -70,6 +70,8 @@ export function SplitComparisonShell({
   const [hasInteracted, setHasInteracted] = useState(false);
   const [promptInput, setPromptInput] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [garageBusy, setGarageBusy] = useState(false);
+  const [pricingCity, setPricingCity] = useState(initialRider.city);
   const seq = useRef(0);
 
   const brochureShowcase = useMemo(() => {
@@ -83,7 +85,7 @@ export function SplitComparisonShell({
           catalogue,
           minVar.ex_showroom_inr,
           0,
-          catalogue.city
+          pricingCity
         );
         return {
           id: bike.id,
@@ -91,9 +93,10 @@ export function SplitComparisonShell({
           category: bike.category,
           heroImageUrl: bike.hero_image_url,
           startingOnRoadInr: onRoad.totalOnRoadInr,
+          startingExShowroomInr: minVar.ex_showroom_inr,
         };
       });
-  }, [catalogue]);
+  }, [catalogue, pricingCity]);
 
   const brochureHeroUrl =
     catalogue.bikes.find((b) => b.id === "himalayan-450")?.hero_image_url ??
@@ -162,8 +165,8 @@ export function SplitComparisonShell({
   const split = view === "split";
 
   return (
-    <div className="flex h-dvh min-h-0 flex-col bg-[#090909] text-[#f3f3f0]">
-      <header className="flex h-[62px] shrink-0 items-center justify-between gap-4 border-b border-[#292929] bg-[#111111] px-[4.1%]">
+    <div className="relative flex h-dvh min-h-0 flex-col overflow-hidden bg-[#090909] text-[#f3f3f0]">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#292929] bg-[#111111] px-3 sm:px-[3%]">
         <div className="shrink-0">
           <BrandMark />
         </div>
@@ -181,7 +184,7 @@ export function SplitComparisonShell({
               key={step}
               type="button"
               onClick={() => runStep(step)}
-              className="border border-transparent px-2.5 py-1 font-serif text-[13px] text-[#efefec] hover:text-[#d52820] cursor-pointer"
+              className="border border-transparent px-2 py-1 font-serif text-[12px] text-[#efefec] hover:text-[#d52820] cursor-pointer"
             >
               {step}. {label}
             </button>
@@ -198,7 +201,7 @@ export function SplitComparisonShell({
                 split ? "bg-[#c2aa67] text-[#111111]" : "bg-[#171717] text-[#aaa9a5]"
               }`}
             >
-              Split 50/50
+              Present vs Future
             </button>
             <button
               type="button"
@@ -223,10 +226,11 @@ export function SplitComparisonShell({
             type="button"
             onClick={openTechDrawer}
             aria-label="Open live spec inspector (Shift + J)"
+            title="Tech Mode · ⇧J"
             className="inline-flex items-center gap-1 border border-[#353535] px-2 py-1 font-mono text-[10px] text-[#aaa9a5] hover:border-[#c2aa67] hover:text-[#c2aa67] cursor-pointer"
           >
             <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
-            Shift+J
+            Tech Mode
           </button>
         </div>
       </header>
@@ -239,6 +243,7 @@ export function SplitComparisonShell({
         <div className={`h-full min-h-0 min-w-0 overflow-hidden ${split ? "" : "hidden"}`}>
           <StaticBrochureChatbot
             skinId={catalogue.skinId}
+            city={pricingCity}
             mirroredMessage={mirroredMessage}
             resetNonce={resetNonce}
             showcaseBikes={brochureShowcase}
@@ -271,6 +276,8 @@ export function SplitComparisonShell({
               externalPromptTrigger={promptTrigger}
               onMirrorToLegacyChat={handleMirror}
               onUserActivity={() => setHasInteracted(true)}
+              onBusyChange={setGarageBusy}
+              onRiderChange={(next) => setPricingCity(next.city)}
             />
           </div>
         </section>
@@ -283,7 +290,7 @@ export function SplitComparisonShell({
           chipsTestId="starter-preset-chips"
           promptInput={promptInput}
           placeholder="Type or speak once — drives both panels"
-          isSending={isSubmitting}
+          isSending={isSubmitting || garageBusy}
           onPromptChange={setPromptInput}
           onSubmit={handleBarSubmit}
           onChipClick={handleChip}

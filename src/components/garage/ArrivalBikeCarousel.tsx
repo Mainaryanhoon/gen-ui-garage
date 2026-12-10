@@ -54,8 +54,8 @@ export function ArrivalBikeCarousel({
               src={src}
               alt=""
               data-testid={i === index ? "arrival-carousel-img" : undefined}
-              className={`absolute inset-0 h-full w-full object-contain object-right-bottom transition-opacity duration-700 ease-in-out ${
-                i === index ? "opacity-[0.52]" : "opacity-0"
+              className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700 ease-in-out ${
+                i === index ? "opacity-[0.42]" : "opacity-0"
               }`}
             />
           );
@@ -65,7 +65,7 @@ export function ArrivalBikeCarousel({
             src={backdropImg}
             alt=""
             data-testid="arrival-carousel-img"
-            className="h-full w-full object-contain object-right-bottom opacity-[0.52]"
+            className="absolute inset-0 h-full w-full object-cover object-center opacity-[0.42]"
           />
         ) : null}
         <div className="absolute inset-0 bg-gradient-to-r from-[#0b0b0c]/95 via-[#0b0b0c]/55 to-transparent" />

@@ -182,7 +182,7 @@ try {
   assert(leftHidden, 'Full Garage must hide the left chatbot panel');
   await waitVisible(page, '#comparison-heading');
 
-  await page.getByRole('button', { name: /Split 50\/50/i }).click();
+  await page.getByRole('button', { name: /Present vs Future/i }).click();
   const leftVisible = await page.getByRole('heading', { name: /A chatbot on today's website/i }).isVisible();
   assert(leftVisible, 'Split 50/50 must show the left chatbot again');
   await waitVisible(page, '#comparison-heading');

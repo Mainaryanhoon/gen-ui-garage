@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  devIndicators: false,
   serverExternalPackages: ["@google/adk"],
   cacheComponents: true,
   partialPrefetching: true,

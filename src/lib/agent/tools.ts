@@ -68,12 +68,14 @@ export function createGarageTools(catalogue: Catalogue) {
       writeState(st, "activeComponent", "ComparisonCard");
 
       const cap = Number(readState(st, "budgetOnRoadInr", 450000));
+      const pricingCity = String(readState(st, "city", catalogue.city));
+      writeState(st, "city", pricingCity);
       const riderForRank: RiderContext = {
         riderName: String(readState(st, "riderName", "Rider")),
-        city: catalogue.city,
+        city: pricingCity,
         style: String(readState(st, "style", "open")),
         budgetOnRoadInr: cap,
-        destination: String(readState(st, "destination", "Mumbai & Beyond")),
+        destination: String(readState(st, "destination", "Open riding")),
         travelMonth: String(readState(st, "travelMonth", "Flexible")),
         riderHeight: String(readState(st, "riderHeight", "Standard")),
         pillion: (readState(st, "pillion", "solo") as RiderContext["pillion"]) || "solo",
@@ -100,7 +102,7 @@ export function createGarageTools(catalogue: Catalogue) {
               catalogue,
               minVar.ex_showroom_inr,
               0,
-              catalogue.city
+              pricingCity
             );
             return { bikeId: currentBikeId, withinBudget: onRoad.totalOnRoadInr <= cap };
           })()
@@ -133,7 +135,7 @@ export function createGarageTools(catalogue: Catalogue) {
         const bike = catalogue.bikes.find((b) => b.id === bikeId);
         if (!bike) return null;
         const minVar = [...bike.variants].sort((a, b) => a.ex_showroom_inr - b.ex_showroom_inr)[0];
-        const onRoad = computeOnRoadBreakdown(catalogue, minVar.ex_showroom_inr, 0, catalogue.city);
+        const onRoad = computeOnRoadBreakdown(catalogue, minVar.ex_showroom_inr, 0, pricingCity);
         return {
           rank: index + 1,
           bikeId: bike.id,
@@ -155,7 +157,7 @@ export function createGarageTools(catalogue: Catalogue) {
       }).filter(Boolean);
 
       return {
-        city: catalogue.city,
+        city: pricingCity,
         budgetCapOnRoadInr: cap,
         rankedBikeIds,
         recommendedBikeId,
@@ -260,7 +262,8 @@ export function createGarageTools(catalogue: Catalogue) {
       const accTotal = compatibleAccs
         .filter((a) => finalAccIds.includes(a.id))
         .reduce((sum, a) => sum + a.price_inr, 0);
-      const breakdown = computeOnRoadBreakdown(catalogue, variant.ex_showroom_inr, accTotal, catalogue.city);
+      const pricingCity = String(readState(st, "city", catalogue.city));
+      const breakdown = computeOnRoadBreakdown(catalogue, variant.ex_showroom_inr, accTotal, pricingCity);
       const budget = Number(readState(st, "budgetOnRoadInr", 450000));
 
       return {
@@ -330,11 +333,12 @@ export function createGarageTools(catalogue: Catalogue) {
       const accTotal = catalogue.accessories
         .filter((a) => a.compatible_bike_ids.includes(bike.id) && accIds.includes(a.id))
         .reduce((sum, a) => sum + a.price_inr, 0);
+      const pricingCity = String(readState(st, "city", catalogue.city));
       const breakdown = computeOnRoadBreakdown(
         catalogue,
         variant.ex_showroom_inr,
         accTotal,
-        catalogue.city
+        pricingCity
       );
 
       let dpPct = Number(readState(st, "downPaymentPct", catalogue.financeRules.defaultDownPaymentPct));
@@ -473,7 +477,8 @@ export function createGarageTools(catalogue: Catalogue) {
         financeAprPct: catalogue.financeRules.defaultInterestRateApr,
         bikes: targets.map((b) => {
           const minVar = [...b.variants].sort((a, b) => a.ex_showroom_inr - b.ex_showroom_inr)[0];
-          const onRoad = computeOnRoadBreakdown(catalogue, minVar.ex_showroom_inr, 0, catalogue.city);
+          const pricingCity = String(readState(st, "city", catalogue.city));
+          const onRoad = computeOnRoadBreakdown(catalogue, minVar.ex_showroom_inr, 0, pricingCity);
           const accs = catalogue.accessories
             .filter((a) => a.compatible_bike_ids.includes(b.id))
             .map((a) => ({ id: a.id, name: a.name, priceInr: a.price_inr }));

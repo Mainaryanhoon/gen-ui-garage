@@ -4,6 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, ChevronRight, Ruler, UserRound } from "lucide-react";
 import { RiderFitOverlay } from "@/components/garage/RiderFitOverlay";
 import { formatInr } from "@/lib/catalogue/builders";
+import {
+  HotspotZone,
+  inferHotspotZone,
+  zoneCoordForBike,
+} from "@/lib/catalogue/accessoryHotspots";
 import { Accessory, ConfigCardProps, ThemeConfig } from "@/lib/schemas/garage";
 
 interface Props {
@@ -18,25 +23,8 @@ interface Props {
   onOpenComparison: () => void;
 }
 
-type FitmentZone = "seat" | "cockpit" | "engine" | "luggage";
-
-const ZONE_LAYOUT: Record<FitmentZone, { left: string; top: string; label: string }> = {
-  seat: { left: "48%", top: "42%", label: "Seat" },
-  cockpit: { left: "32%", top: "28%", label: "Cockpit" },
-  engine: { left: "40%", top: "64%", label: "Engine" },
-  luggage: { left: "68%", top: "46%", label: "Luggage" },
-};
-
-function accessoryZone(acc: Pick<Accessory, "id" | "name">): FitmentZone {
-  const n = `${acc.name} ${acc.id}`.toLowerCase();
-  if (n.includes("seat")) return "seat";
-  if (n.includes("screen") || n.includes("flyscreen") || n.includes("hand") || n.includes("mirror") || n.includes("cowl")) {
-    return "cockpit";
-  }
-  if (n.includes("engine") || n.includes("radiator") || n.includes("sump") || (n.includes("guard") && !n.includes("hand"))) {
-    return "engine";
-  }
-  return "luggage";
+function accessoryZone(acc: Pick<Accessory, "id" | "name">): HotspotZone {
+  return inferHotspotZone(acc.name, acc.id);
 }
 
 export function ConfigCard({
@@ -53,6 +41,7 @@ export function ConfigCard({
   const { bike, selectedVariant, compatibleAccessories, selectedAccessoryIds, breakdown } = data;
   const headroom = data.budgetOnRoadInr - breakdown.totalOnRoadInr;
   const [showRiderFit, setShowRiderFit] = useState(false);
+  const [hoveredAccessoryId, setHoveredAccessoryId] = useState<string | null>(null);
   const [priceFlash, setPriceFlash] = useState<string | null>(null);
   const prevTotal = useRef(breakdown.totalOnRoadInr);
   const lowSeatActive = selectedAccessoryIds.some((id) => id.includes("low"));
@@ -71,12 +60,29 @@ export function ConfigCard({
     prevTotal.current = breakdown.totalOnRoadInr;
   }, [breakdown.totalOnRoadInr]);
 
-  const zoneAccessories = (zone: FitmentZone) =>
+  const zoneAccessories = (zone: HotspotZone) =>
     compatibleAccessories.filter((acc) => accessoryZone(acc) === zone);
-  const zoneActive = (zone: FitmentZone) =>
-    zoneAccessories(zone).some((acc) => selectedAccessoryIds.includes(acc.id));
 
-  function toggleZone(zone: FitmentZone) {
+  const activeZones = (Object.keys(
+    {
+      cockpit: true,
+      seating: true,
+      luggage: true,
+      protection: true,
+      footControls: true,
+      exhaust: true,
+    } satisfies Record<HotspotZone, true>
+  ) as HotspotZone[])
+    .map((zone) => {
+      const accessoryIds = zoneAccessories(zone).map((a) => a.id);
+      const isSelected = accessoryIds.some((id) => selectedAccessoryIds.includes(id));
+      const isHovered =
+        hoveredAccessoryId !== null && accessoryIds.includes(hoveredAccessoryId);
+      return { zone, accessoryIds, isSelected, isHovered };
+    })
+    .filter((row) => row.isSelected || row.isHovered);
+
+  function toggleZone(zone: HotspotZone) {
     const group = zoneAccessories(zone);
     if (group.length === 0) return;
     const anyOn = group.some((acc) => selectedAccessoryIds.includes(acc.id));
@@ -189,33 +195,46 @@ export function ConfigCard({
                 style={{ filter: "none" }}
               />
             </div>
-            {(Object.keys(ZONE_LAYOUT) as FitmentZone[]).map((zone) => {
-              const layout = ZONE_LAYOUT[zone];
-              const active = zoneActive(zone);
-              const group = zoneAccessories(zone);
-              if (group.length === 0) return null;
+            {activeZones.map(({ zone, accessoryIds, isSelected, isHovered }) => {
+              const { x, y, label } = zoneCoordForBike(zone, bike.id);
               return (
                 <button
                   key={zone}
                   type="button"
-                  aria-pressed={active}
-                  aria-label={`${layout.label} fitment`}
+                  data-testid={`hotspot-${zone}`}
+                  data-hotspot-lit={isSelected ? "true" : "false"}
                   onClick={() => toggleZone(zone)}
-                  className={`absolute z-20 -translate-x-1/2 -translate-y-1/2 cursor-pointer transition-all duration-300 ${
-                    active ? "scale-110" : "scale-100 opacity-80 hover:opacity-100"
-                  }`}
-                  style={{ left: layout.left, top: layout.top }}
+                  style={{ left: `${x}%`, top: `${y}%` }}
+                  className="group absolute z-20 -translate-x-1/2 -translate-y-1/2 cursor-pointer focus:outline-none"
+                  title={`${label} (${accessoryIds.length} item${accessoryIds.length > 1 ? "s" : ""})`}
                 >
                   <span
-                    className={`block h-3.5 w-3.5 rounded-full border-2 ${
-                      active
-                        ? "border-[#c2aa67] bg-[#c2aa67] shadow-[0_0_14px_rgba(194,170,103,0.9)]"
-                        : "border-[#c2aa67] bg-[#111]/80"
+                    className={`absolute inset-0 -m-2 rounded-full transition-all ${
+                      isSelected
+                        ? "animate-ping bg-amber-400/40"
+                        : isHovered
+                          ? "animate-pulse bg-white/30"
+                          : ""
                     }`}
                   />
-                  <span className="mt-1 block whitespace-nowrap bg-[#111]/85 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-[#c2aa67]">
-                    {layout.label}
-                    {zone === "seat" && active ? ` ${bike.std_seat_height_mm}→${seatHeightMm}mm` : ""}
+                  <span
+                    className={`relative block h-3.5 w-3.5 rounded-full border transition-all ${
+                      isSelected
+                        ? "border-amber-200 bg-amber-400 shadow-[0_0_16px_rgba(251,191,36,0.9)]"
+                        : "border-white/80 bg-white/30"
+                    }`}
+                  />
+                  <span
+                    className={`mt-1.5 block whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider transition-all ${
+                      isSelected
+                        ? "border border-amber-400/60 bg-black/90 text-amber-300"
+                        : "border border-white/25 bg-black/80 text-white/85"
+                    }`}
+                  >
+                    {label}
+                    {zone === "seating" && isSelected
+                      ? ` ${bike.std_seat_height_mm}→${seatHeightMm}mm`
+                      : ""}
                   </span>
                 </button>
               );
@@ -310,9 +329,12 @@ export function ConfigCard({
                 <button
                   key={acc.id}
                   type="button"
+                  data-testid="accessory-row"
                   aria-pressed={checked}
+                  onMouseEnter={() => setHoveredAccessoryId(acc.id)}
+                  onMouseLeave={() => setHoveredAccessoryId(null)}
                   onClick={() => onToggleAccessory(acc.id)}
-                  className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors cursor-pointer ${
+                  className={`flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors cursor-pointer ${
                     checked ? "bg-[#1c1912]" : "hover:bg-[#161616]"
                   }`}
                 >

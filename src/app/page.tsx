@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { GarageLoader } from "@/components/garage/GarageLoader";
 import { SplitComparisonShell } from "@/components/garage/SplitComparisonShell";
 import { runGarageTurn } from "@/lib/agent/garageAgent";
 import {
@@ -74,7 +75,7 @@ function parseArrivalRider(
   };
 }
 
-async function GarageLoader({
+async function GaragePageContent({
   searchParams,
 }: Pick<PageProps<"/">, "searchParams">) {
   const resolved = await searchParams;
@@ -119,13 +120,9 @@ async function GarageLoader({
 export default function HomePage({ searchParams }: PageProps<"/">) {
   return (
     <Suspense
-      fallback={
-        <div className="flex min-h-dvh items-center justify-center bg-[#090909] font-serif text-sm tracking-tight text-[#c2aa67]">
-          Preparing The Garage...
-        </div>
-      }
+      fallback={<GarageLoader fullscreen label="Starting The Garage..." />}
     >
-      <GarageLoader searchParams={searchParams} />
+      <GaragePageContent searchParams={searchParams} />
     </Suspense>
   );
 }

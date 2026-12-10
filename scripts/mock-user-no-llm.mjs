@@ -226,6 +226,15 @@ try {
   page.on("pageerror", (e) => consoleErrors.push(e.message));
 
   await page.goto(BASE, { waitUntil: "networkidle" });
+  const modelsNav = page.getByTestId("brochure-nav-models");
+  if (await modelsNav.count()) {
+    await modelsNav.click();
+    if (await page.getByTestId("brochure-page-models").isVisible()) {
+      ok("Left mock Models page navigates");
+    } else {
+      note("med", "Left mock Models page did not appear", "");
+    }
+  }
   if (!(await page.getByTestId("arrival-carousel-img").isVisible())) {
     note("med", "Arrival carousel img not visible on cold load", "");
   } else {
