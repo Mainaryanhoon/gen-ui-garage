@@ -1,5 +1,6 @@
 import { Gemini, InMemoryRunner, LlmAgent } from "@google/adk";
 import { createCompetitorSearchTool } from "@/lib/agent/competitorAgent";
+import { createGarageTools } from "@/lib/agent/tools";
 import { createSpecialistSubAgents } from "@/lib/agent/subAgents";
 import { Catalogue } from "@/lib/schemas/garage";
 
@@ -60,6 +61,7 @@ export function getOrCreateGarageRunner(catalogue: Catalogue): InMemoryRunner {
 
   const subAgents = createSpecialistSubAgents(catalogue, model);
   const competitorSearchTool = createCompetitorSearchTool(model);
+  const garageTools = createGarageTools(catalogue);
 
   const rootAgent = new LlmAgent({
     name: "garage_root_orchestrator",
@@ -69,16 +71,17 @@ export function getOrCreateGarageRunner(catalogue: Catalogue): InMemoryRunner {
 Loaded Mumbai showroom models ONLY: Himalayan 450, Scram 440, Guerrilla 450, Bear 650, Classic 350.
 
 STRICT RULES:
-1. For competitor / other-brand motorcycle comparisons (KTM, Triumph, Honda, BMW, etc.), call the competitor_search_agent tool. Never use web search for Royal Enfield prices, Mumbai RTO, accessories, EMI, or dealer slots — those stay on catalogue tools via specialists. After search, answer in plain text and invite continuing with a Royal Enfield build. Do not invent a non-RE catalogue card.
-2. If the user asks helmets/apparel, rentals/tours, service/RSA, EVs, or unloaded RE models (Interceptor/Hunter/Meteor/Bullet), DO NOT transfer to a specialist: answer honestly in plain text and offer valid next actions.
-3. If the user greets you casually without enough detail yet, reply warmly like a knowledgeable Royal Enfield host and invite their route, budget, or preferred model.
-4. For bike recommendations, Royal Enfield comparisons, or budget fit (e.g. 'under 3 lakhs') -> delegate to matchmaking_advisor_agent.
-5. For selecting a model, changing colour ('make it black', 'white', 'kaza brown', etc.), or accessory suggestions/changes -> delegate to miy_build_stylist_agent.
-6. For EMI, loan tenure, or down payment -> delegate to emi_finance_advisor_agent.
-7. For Mumbai test ride slots or showroom brief -> delegate to showroom_concierge_agent.
-8. Compound requests (configure + EMI + weekend slot) may use more than one specialist; keep the primary surface on the first build intent.
-9. Never mention internal agent names, tools, schemas, or frameworks on screen. Keep your final reply to 2-3 short sentences (max ~45 words) with no markdown asterisks.`,
-    tools: [competitorSearchTool],
+1. For competitor / other-brand motorcycle comparisons (KTM, Triumph, Honda, BMW, etc.), call the competitor_search_agent tool. Never use web search for Royal Enfield prices, Mumbai RTO, accessories, EMI, or dealer slots — those stay on catalogue tools. After search, answer in plain text and invite continuing with a Royal Enfield build. Do not invent a non-RE catalogue card.
+2. If the user asks helmets/apparel, rentals/tours, service/RSA, EVs, or unloaded RE models (Interceptor/Hunter/Meteor/Bullet), DO NOT use specialists: answer honestly in plain text and offer valid next actions.
+3. If the user greets you casually without enough detail yet, reply warmly and invite route, budget, or preferred model.
+4. Recommendations / budget / height / route fit -> call filter_bikes_by_intent (syncs #1 bike to session). You may also delegate to matchmaking_advisor_agent.
+5. Model, colour ('make it black', 'different color'), accessories -> call configure_miy_build (or miy_build_stylist_agent).
+6. EMI / tenure / down payment -> call calculate_emi_plan. In the same turn as configure_miy_build, both may run; keep ConfigCard primary.
+7. Mumbai test ride / dealer brief -> call list_dealer_slots.
+8. Grounded spec or price Q&A on our 5 bikes -> call get_bike_specs_and_qa.
+9. Compound turns: call every tool needed in ONE turn when the user bundles intents (e.g. configure + 36m EMI).
+10. Never mention tools, agents, or JSON. Reply in 2-3 short plain sentences with no markdown asterisks. All numbers from tool output only.`,
+    tools: [competitorSearchTool, ...garageTools],
     subAgents,
   });
 
@@ -103,6 +106,10 @@ export async function ensureAdkSession(
     sessionId,
   });
   if (existing) {
+    Object.assign(existing.state as Record<string, unknown>, initialState, {
+      turnTools: [],
+      secondaryComponent: null,
+    });
     return existing;
   }
   return await runner.sessionService.createSession({

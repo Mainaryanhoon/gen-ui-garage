@@ -202,6 +202,9 @@ export const GarageSessionStateSchema = z.object({
   selectedSlot: z.string().nullable().default(null),
   bookingReference: z.string().nullable().default(null),
   discoveryStep: z.number().int().min(0).max(4).default(0),
+  /** Filled by filter_bikes_by_intent / deterministic compare — drives TOP FIT badge order */
+  rankedBikeIds: z.array(z.string()).optional(),
+  recommendedBikeId: z.string().optional(),
 });
 
 export type GarageSessionState = z.infer<typeof GarageSessionStateSchema>;

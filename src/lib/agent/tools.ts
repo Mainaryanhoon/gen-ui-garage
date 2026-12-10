@@ -1,6 +1,7 @@
 import { FunctionTool, State } from "@google/adk";
 import { z } from "zod";
 import {
+  buildAllBikeEmiOptions,
   buildBookingProps,
   buildCalculatorProps,
   buildComparisonProps,
@@ -82,6 +83,45 @@ export function createGarageTools(catalogue: Catalogue) {
       const recommendedBike = catalogue.bikes.find((b) => b.id === ranking.recommendedBikeId);
       writeState(st, "recommendedBikeName", recommendedBike?.name ?? ranking.recommendedBikeId);
 
+      const currentBikeId = String(readState(st, "selectedBikeId", ""));
+      const currentLowest = currentBikeId
+        ? (() => {
+            const b = catalogue.bikes.find((x) => x.id === currentBikeId);
+            if (!b) return null;
+            const minVar = [...b.variants].sort((a, b) => a.ex_showroom_inr - b.ex_showroom_inr)[0];
+            const onRoad = computeOnRoadBreakdown(
+              catalogue,
+              minVar.ex_showroom_inr,
+              0,
+              catalogue.city
+            );
+            return { bikeId: currentBikeId, withinBudget: onRoad.totalOnRoadInr <= cap };
+          })()
+        : null;
+
+      if (
+        !currentLowest ||
+        !currentLowest.withinBudget ||
+        currentBikeId !== ranking.recommendedBikeId
+      ) {
+        const topModel = catalogue.bikes.find((b) => b.id === ranking.recommendedBikeId)!;
+        const topVar = [...topModel.variants].sort((a, b) => a.ex_showroom_inr - b.ex_showroom_inr)[0];
+        const rec = buildAccessorySelectionForBike({
+          bike: topModel,
+          accessories: catalogue.accessories,
+          destination: riderForRank.destination,
+          travelMonth: riderForRank.travelMonth,
+          riderHeight: riderForRank.riderHeight,
+          pillion: riderForRank.pillion,
+        });
+        writeState(st, "selectedBikeId", topModel.id);
+        writeState(st, "selectedVariantId", topVar.id);
+        writeState(st, "selectedAccessoryIds", rec.smartSelectedIds);
+      }
+
+      const turnTools = readState<string[]>(st, "turnTools", []);
+      writeState(st, "turnTools", [...turnTools, "filter_bikes_by_intent"]);
+
       const ranked = ranking.rankedBikeIds.map((bikeId, index) => {
         const bike = catalogue.bikes.find((b) => b.id === bikeId);
         if (!bike) return null;
@@ -151,9 +191,22 @@ export function createGarageTools(catalogue: Catalogue) {
           ? String(readState(st, "selectedVariantId", bike.variants[0].id))
           : bike.variants[0].id;
 
-      const { variant } = args.colorQueryOrVariantId
-        ? matchVariantForColorQuery(bike, args.colorQueryOrVariantId, currentVarId)
-        : { variant: bike.variants.find((v) => v.id === currentVarId) ?? bike.variants[0] };
+      let variant = bike.variants.find((v) => v.id === currentVarId) ?? bike.variants[0];
+      if (args.colorQueryOrVariantId) {
+        const q = args.colorQueryOrVariantId.toLowerCase();
+        if (/\b(different|another|next|other|change)\b/.test(q) && bike.variants.length > 1) {
+          const curIdx = bike.variants.findIndex((v) => v.id === variant.id);
+          variant = bike.variants[(curIdx + 1) % bike.variants.length];
+        } else {
+          const matched = matchVariantForColorQuery(
+            bike,
+            args.colorQueryOrVariantId,
+            currentVarId
+          ).variant;
+          variant =
+            bike.variants.find((v) => v.id === matched.id) ?? bike.variants[0];
+        }
+      }
 
       const compatibleAccs = catalogue.accessories.filter((a) =>
         a.compatible_bike_ids.includes(bike.id)
@@ -194,6 +247,8 @@ export function createGarageTools(catalogue: Catalogue) {
       writeState(st, "selectedVariantId", variant.id);
       writeState(st, "selectedAccessoryIds", finalAccIds);
       writeState(st, "activeComponent", "ConfigCard");
+      const turnToolsCfg = readState<string[]>(st, "turnTools", []);
+      writeState(st, "turnTools", [...turnToolsCfg, "configure_miy_build"]);
 
       const accTotal = compatibleAccs
         .filter((a) => finalAccIds.includes(a.id))
@@ -220,58 +275,110 @@ export function createGarageTools(catalogue: Catalogue) {
     },
   });
 
+  const bikeIdEnum = z.enum([
+    "himalayan-450",
+    "scram-440",
+    "guerrilla-450",
+    "bear-650",
+    "classic-350",
+  ]);
+
   const calculateEmiTool = new FunctionTool({
     name: "calculate_emi_plan",
     description:
-      "Deterministically calculates monthly EMI, down payment, loan principal, total interest, and total payable from the configured Mumbai on-road price, and sets activeComponent='CalculatorCard'.",
+      "Calculates exact reducing-balance monthly EMI on Mumbai on-road prices. Supports flexible tenures (6 to 60 months), down payments in INR or %, and returns EMI across all 5 bikes when the rider asks what options they have.",
     parameters: z.object({
-      downPaymentPct: z.number().min(0.1).max(0.6).optional().describe("Down payment fraction 0.10 to 0.60"),
-      downPaymentInr: z.number().optional().describe("Down payment amount in INR"),
-      tenureMonths: z.number().optional().describe("Loan tenure in months: 12, 24, 36, 48, or 60"),
+      bikeId: bikeIdEnum.optional(),
+      downPaymentPct: z.number().min(0.1).max(0.85).optional(),
+      downPaymentInr: z.number().min(10000).optional(),
+      tenureMonths: z
+        .number()
+        .int()
+        .min(6)
+        .max(60)
+        .optional()
+        .describe("Loan tenure in months (e.g. 6, 12, 24, 36, 48, 60)"),
+      compareAllBikes: z
+        .boolean()
+        .optional()
+        .describe("Set true when rider asks what finance options they have for a down payment and tenure"),
     }),
     execute: (args, toolContext) => {
       const st = toolContext?.state;
-      const bikeId = String(readState(st, "selectedBikeId", "himalayan-450"));
-      const bike = catalogue.bikes.find((b) => b.id === bikeId) ?? catalogue.bikes[0];
+      const apr = catalogue.financeRules.defaultInterestRateApr;
+      const maxDp = catalogue.financeRules.maxDownPaymentPct;
+
+      const tenure =
+        typeof args.tenureMonths === "number"
+          ? Math.min(60, Math.max(6, Math.round(args.tenureMonths)))
+          : Number(readState(st, "tenureMonths", catalogue.financeRules.defaultTenureMonths));
+
+      const activeBikeId = String(
+        args.bikeId ?? readState(st, "selectedBikeId", catalogue.bikes[0].id)
+      );
+      const bike = catalogue.bikes.find((b) => b.id === activeBikeId) ?? catalogue.bikes[0];
       const variantId = String(readState(st, "selectedVariantId", bike.variants[0].id));
       const variant = bike.variants.find((v) => v.id === variantId) ?? bike.variants[0];
       const accIds = readState<string[]>(st, "selectedAccessoryIds", []);
       const accTotal = catalogue.accessories
         .filter((a) => a.compatible_bike_ids.includes(bike.id) && accIds.includes(a.id))
         .reduce((sum, a) => sum + a.price_inr, 0);
-      const breakdown = computeOnRoadBreakdown(catalogue, variant.ex_showroom_inr, accTotal, catalogue.city);
+      const breakdown = computeOnRoadBreakdown(
+        catalogue,
+        variant.ex_showroom_inr,
+        accTotal,
+        catalogue.city
+      );
 
       let dpPct = Number(readState(st, "downPaymentPct", catalogue.financeRules.defaultDownPaymentPct));
       if (typeof args.downPaymentPct === "number") {
-        dpPct = Math.min(Math.max(args.downPaymentPct, 0.1), 0.6);
+        dpPct = Math.min(maxDp, Math.max(0.1, args.downPaymentPct));
       } else if (typeof args.downPaymentInr === "number" && breakdown.totalOnRoadInr > 0) {
-        dpPct = Math.min(0.6, Math.max(0.1, args.downPaymentInr / breakdown.totalOnRoadInr));
+        dpPct = Math.min(maxDp, Math.max(0.1, args.downPaymentInr / breakdown.totalOnRoadInr));
       }
 
-      const tenure =
-        typeof args.tenureMonths === "number" &&
-        catalogue.financeRules.allowedTenuresMonths.includes(args.tenureMonths)
-          ? args.tenureMonths
-          : Number(readState(st, "tenureMonths", catalogue.financeRules.defaultTenureMonths));
-
+      writeState(st, "selectedBikeId", bike.id);
       writeState(st, "downPaymentPct", dpPct);
       writeState(st, "tenureMonths", tenure);
-      writeState(st, "activeComponent", "CalculatorCard");
 
-      const emi = computeEmi(
+      const turnToolsEmi = readState<string[]>(st, "turnTools", []);
+      if (turnToolsEmi.includes("configure_miy_build")) {
+        writeState(st, "secondaryComponent", "CalculatorCard");
+      } else {
+        writeState(st, "activeComponent", "CalculatorCard");
+      }
+      writeState(st, "turnTools", [...turnToolsEmi, "calculate_emi_plan"]);
+
+      const activeEmi = computeEmi(
         breakdown.totalOnRoadInr,
         dpPct,
         tenure,
-        catalogue.financeRules.defaultInterestRateApr
+        apr,
+        maxDp
       );
 
+      const allBikeOptions = buildAllBikeEmiOptions(catalogue, {
+        tenureMonths: tenure,
+        downPaymentInr: args.downPaymentInr,
+        downPaymentPct: typeof args.downPaymentInr === "number" ? undefined : dpPct,
+      });
+
       return {
+        activeBikeName: bike.name,
         bikeId: bike.id,
         bikeName: bike.name,
         variantName: variant.name,
         breakdown,
-        aprPct: catalogue.financeRules.defaultInterestRateApr,
-        ...emi,
+        onRoadMumbaiInr: breakdown.totalOnRoadInr,
+        aprPct: apr,
+        aprPercent: apr,
+        tenureMonths: tenure,
+        downPaymentInr: activeEmi.downPaymentInr,
+        monthlyEmiInr: activeEmi.monthlyEmiInr,
+        totalInterestInr: activeEmi.totalInterestInr,
+        loanPrincipalInr: activeEmi.loanPrincipalInr,
+        totalPayableInr: activeEmi.totalPayableInr,
+        allBikeOptions,
       };
     },
   });
@@ -313,13 +420,17 @@ export function createGarageTools(catalogue: Catalogue) {
         writeState(st, "selectedSlot", slots[0] ?? "10:00 AM");
       }
 
+      const turnToolsBook = readState<string[]>(st, "turnTools", []);
       if (args.confirmBooking) {
         const code = dealer.id.split("-")[1]?.toUpperCase() ?? "A";
         writeState(st, "bookingReference", `RE-MUM-${code}-${day.slice(0, 3).toUpperCase()}`);
         writeState(st, "activeComponent", "HandoffBrief");
+      } else if (turnToolsBook.includes("configure_miy_build")) {
+        writeState(st, "secondaryComponent", "BookingCard");
       } else {
         writeState(st, "activeComponent", "BookingCard");
       }
+      writeState(st, "turnTools", [...turnToolsBook, "list_dealer_slots"]);
 
       return {
         city: catalogue.city,
@@ -333,7 +444,54 @@ export function createGarageTools(catalogue: Catalogue) {
     },
   });
 
-  return [filterBikesTool, configureMiyTool, calculateEmiTool, listDealerSlotsTool];
+  const getBikeSpecsTool = new FunctionTool({
+    name: "get_bike_specs_and_qa",
+    description:
+      "Read-only: grounded specs, seat heights, variants, Mumbai on-road starting prices, and compatible accessories for one or all 5 catalogue bikes. Does not change the active UI card.",
+    parameters: z.object({
+      bikeId: z
+        .enum(["himalayan-450", "scram-440", "guerrilla-450", "bear-650", "classic-350"])
+        .optional(),
+    }),
+    execute: (args, toolContext) => {
+      const st = toolContext?.state;
+      const targets = args.bikeId
+        ? catalogue.bikes.filter((b) => b.id === args.bikeId)
+        : catalogue.bikes;
+      const turnToolsQa = readState<string[]>(st, "turnTools", []);
+      writeState(st, "turnTools", [...turnToolsQa, "get_bike_specs_and_qa"]);
+
+      return {
+        city: catalogue.city,
+        financeAprPct: catalogue.financeRules.defaultInterestRateApr,
+        bikes: targets.map((b) => {
+          const minVar = [...b.variants].sort((a, b) => a.ex_showroom_inr - b.ex_showroom_inr)[0];
+          const onRoad = computeOnRoadBreakdown(catalogue, minVar.ex_showroom_inr, 0, catalogue.city);
+          const accs = catalogue.accessories
+            .filter((a) => a.compatible_bike_ids.includes(b.id))
+            .map((a) => ({ id: a.id, name: a.name, priceInr: a.price_inr }));
+          return {
+            id: b.id,
+            name: b.name,
+            category: b.category,
+            stdSeatHeightMm: b.std_seat_height_mm,
+            minSeatHeightMm: b.min_seat_height_mm,
+            groundClearanceMm: b.ground_clearance_mm,
+            kerbWeightKg: b.kerb_weight_kg,
+            startingOnRoadMumbaiInr: onRoad.totalOnRoadInr,
+            variants: b.variants.map((v) => ({
+              id: v.id,
+              name: v.name,
+              exShowroomInr: v.ex_showroom_inr,
+            })),
+            compatibleAccessories: accs,
+          };
+        }),
+      };
+    },
+  });
+
+  return [filterBikesTool, configureMiyTool, calculateEmiTool, listDealerSlotsTool, getBikeSpecsTool];
 }
 
 export function hydrateSurfaceFromState(
@@ -345,7 +503,10 @@ export function hydrateSurfaceFromState(
   if (!component) return {};
   switch (component) {
     case "ComparisonCard":
-      return buildComparisonProps(catalogue, rider) as unknown as Record<string, unknown>;
+      return buildComparisonProps(catalogue, rider, undefined, state) as unknown as Record<
+        string,
+        unknown
+      >;
     case "ConfigCard":
       return buildConfigProps(catalogue, rider, state) as unknown as Record<string, unknown>;
     case "CalculatorCard":

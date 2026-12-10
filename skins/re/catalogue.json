@@ -23,10 +23,11 @@
   "financeRules": {
     "defaultInterestRateApr": 9.5,
     "minDownPaymentPct": 0.1,
-    "maxDownPaymentPct": 0.6,
+    "maxDownPaymentPct": 0.85,
     "defaultDownPaymentPct": 0.2,
     "defaultTenureMonths": 36,
     "allowedTenuresMonths": [
+      6,
       12,
       24,
       36,
@@ -146,32 +147,32 @@
           "name": "Force Blue",
           "hex": "#1d4ed8",
           "ex_showroom_inr": 232371,
-          "image_url": "/skins/re/bikes/scram-440-force-blue.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/scram-440-hero.webp"
+          "image_url": "/skins/re/bikes/scram-440-force-blue.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/scram-440/colours/product-shots/new/flash-blue/flash-blue1.png"
         },
         {
           "id": "force-grey",
           "name": "Force Grey",
           "hex": "#52525b",
           "ex_showroom_inr": 232371,
-          "image_url": "/skins/re/bikes/scram-440-force-grey.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/scram-440-hero.webp"
+          "image_url": "/skins/re/bikes/scram-440-force-grey.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/scram-440/colours/product-shots/new/flash-grey/flash-grey1.png"
         },
         {
           "id": "force-teal",
           "name": "Force Teal",
           "hex": "#0f766e",
           "ex_showroom_inr": 232371,
-          "image_url": "/skins/re/bikes/scram-440-force-teal.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/scram-440-hero.webp"
+          "image_url": "/skins/re/bikes/scram-440-force-teal.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/scram-440/colours/product-shots/new/falsh-teal/flash-teal1.png"
         },
         {
           "id": "trail-green",
           "name": "Trail Green",
           "hex": "#166534",
           "ex_showroom_inr": 224805,
-          "image_url": "/skins/re/bikes/scram-440-trail-green.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/scram-440-hero.webp"
+          "image_url": "/skins/re/bikes/scram-440-trail-green.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/scram-440/colours/product-shots/new/trail-green/trail-green1.png"
         }
       ]
     },
@@ -201,64 +202,64 @@
           "name": "Apex Red",
           "hex": "#b91c1c",
           "ex_showroom_inr": 259498,
-          "image_url": "/skins/re/bikes/guerrilla-450-apex-red.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/guerrilla-450-hero.webp"
+          "image_url": "/skins/re/bikes/guerrilla-450-apex-red.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/guerrilla-450/new/product-shots/apex-red/apex-red1.png"
         },
         {
           "id": "apex-black",
           "name": "Apex Black",
           "hex": "#1c1d21",
           "ex_showroom_inr": 269499,
-          "image_url": "/skins/re/bikes/guerrilla-450-apex-black.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/guerrilla-450-hero.webp"
+          "image_url": "/skins/re/bikes/guerrilla-450-apex-black.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/guerrilla-450/new/product-shots/apex-grey/apex-grey1.png"
         },
         {
           "id": "apex-green",
           "name": "Apex Green",
           "hex": "#166534",
           "ex_showroom_inr": 269499,
-          "image_url": "/skins/re/bikes/guerrilla-450-apex-green.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/guerrilla-450-hero.webp"
+          "image_url": "/skins/re/bikes/guerrilla-450-apex-green.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/guerrilla-450/new/product-shots/apex-green/apex-green1.png"
         },
         {
           "id": "twilight-blue",
           "name": "Twilight Blue",
           "hex": "#2563eb",
           "ex_showroom_inr": 259498,
-          "image_url": "/skins/re/bikes/guerrilla-450-twilight-blue.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/guerrilla-450-hero.webp"
+          "image_url": "/skins/re/bikes/guerrilla-450-twilight-blue.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/guerrilla-450/new/product-shots/twilight_blue/twilight-blue1.png"
         },
         {
           "id": "shadow-ash",
           "name": "Shadow Ash",
           "hex": "#52525b",
           "ex_showroom_inr": 279498,
-          "image_url": "/skins/re/bikes/guerrilla-450-shadow-ash.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/guerrilla-450-hero.webp"
+          "image_url": "/skins/re/bikes/guerrilla-450-shadow-ash.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/guerrilla-450/new/product-shots/shadow-ash/shadow-ash1.png"
         },
         {
           "id": "peix-bronze",
           "name": "Peix Bronze",
           "hex": "#78553a",
           "ex_showroom_inr": 279498,
-          "image_url": "/skins/re/bikes/guerrilla-450-peix-bronze.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/guerrilla-450-hero.webp"
+          "image_url": "/skins/re/bikes/guerrilla-450-peix-bronze.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/guerrilla-450/new/product-shots/peix-bronze/peix-bronze1.png"
         },
         {
           "id": "smoke-silver",
           "name": "Smoke Silver",
           "hex": "#9ca3af",
           "ex_showroom_inr": 279498,
-          "image_url": "/skins/re/bikes/guerrilla-450-smoke-silver.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/guerrilla-450-hero.webp"
+          "image_url": "/skins/re/bikes/guerrilla-450-smoke-silver.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/guerrilla-450/new/product-shots/smoke-silver/smoke-silver1.png"
         },
         {
           "id": "brava-blue",
           "name": "Brava Blue",
           "hex": "#2563eb",
           "ex_showroom_inr": 284498,
-          "image_url": "/skins/re/bikes/guerrilla-450-brava-blue.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/guerrilla-450-hero.webp"
+          "image_url": "/skins/re/bikes/guerrilla-450-brava-blue.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/guerrilla-450/new/product-shots/brava-blue/brava-blue1.png"
         }
       ]
     },
@@ -289,32 +290,32 @@
           "name": "Boardwalk White",
           "hex": "#f3f4f6",
           "ex_showroom_inr": 378208,
-          "image_url": "/skins/re/bikes/bear-650-boardwalk-white.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/bear-650-hero.webp"
+          "image_url": "/skins/re/bikes/bear-650-boardwalk-white.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/bear-650/rena/product-shots/boardwalk-white/boardwalk-white1.png"
         },
         {
           "id": "wild-honey",
           "name": "Wild Honey",
           "hex": "#d97706",
           "ex_showroom_inr": 383790,
-          "image_url": "/skins/re/bikes/bear-650-wild-honey.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/bear-650-hero.webp"
+          "image_url": "/skins/re/bikes/bear-650-wild-honey.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/bear-650/rena/product-shots/wild-honey/wild-honey1.png"
         },
         {
           "id": "golden-shadow",
           "name": "Golden Shadow",
           "hex": "#a16207",
           "ex_showroom_inr": 391598,
-          "image_url": "/skins/re/bikes/bear-650-golden-shadow.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/bear-650-hero.webp"
+          "image_url": "/skins/re/bikes/bear-650-golden-shadow.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/bear-650/rena/product-shots/golden-shadow-black/golden-shadow-black1.png"
         },
         {
           "id": "two-four-nine",
           "name": "Two Four Nine",
           "hex": "#b91c1c",
           "ex_showroom_inr": 399990,
-          "image_url": "/skins/re/bikes/bear-650-two-four-nine.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/bear-650-hero.webp"
+          "image_url": "/skins/re/bikes/bear-650-two-four-nine.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/bear-650/rena/product-shots/white-249/white1.png"
         }
       ]
     },
@@ -344,72 +345,72 @@
           "name": "Signature White",
           "hex": "#e5e7eb",
           "ex_showroom_inr": 226069,
-          "image_url": "/skins/re/bikes/classic-350-signature-white.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/classic-350-hero.webp"
+          "image_url": "/skins/re/bikes/classic-350-signature-white.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/new-classic-350/revamp/colors/signature-white/signature-white1.png"
         },
         {
           "id": "emerald",
           "name": "Emerald",
           "hex": "#047857",
           "ex_showroom_inr": 226069,
-          "image_url": "/skins/re/bikes/classic-350-emerald.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/classic-350-hero.webp"
+          "image_url": "/skins/re/bikes/classic-350-emerald.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/new-classic-350/revamp/colors/emerald/emerald1.png"
         },
         {
           "id": "stealth-black",
           "name": "Stealth Black",
           "hex": "#111827",
           "ex_showroom_inr": 221179,
-          "image_url": "/skins/re/bikes/classic-350-stealth-black.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/classic-350-hero.webp"
+          "image_url": "/skins/re/bikes/classic-350-stealth-black.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/new-classic-350/revamp/colors/stealth-black/stealth-black1.png"
         },
         {
           "id": "gun-grey",
           "name": "Gun Grey",
           "hex": "#64748b",
           "ex_showroom_inr": 221179,
-          "image_url": "/skins/re/bikes/classic-350-gun-grey.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/classic-350-hero.webp"
+          "image_url": "/skins/re/bikes/classic-350-gun-grey.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/new-classic-350/revamp/colors/gun-grey/gun-grey1.png"
         },
         {
           "id": "gorkha-green",
           "name": "Gorkha Green",
           "hex": "#166534",
           "ex_showroom_inr": 212370,
-          "image_url": "/skins/re/bikes/classic-350-gorkha-green.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/classic-350-hero.webp"
+          "image_url": "/skins/re/bikes/classic-350-gorkha-green.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/new-classic-350/revamp/colors/gorkha-edition/gorkha-edition1.png"
         },
         {
           "id": "commando-sand",
           "name": "Commando Sand",
           "hex": "#a89070",
           "ex_showroom_inr": 212370,
-          "image_url": "/skins/re/bikes/classic-350-commando-sand.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/classic-350-hero.webp"
+          "image_url": "/skins/re/bikes/classic-350-commando-sand.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/new-classic-350/revamp/colors/cammando-sand/cammando-sand1.png"
         },
         {
           "id": "medallion-bronze",
           "name": "Medallion Bronze",
           "hex": "#854d0e",
           "ex_showroom_inr": 200633,
-          "image_url": "/skins/re/bikes/classic-350-medallion-bronze.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/classic-350-hero.webp"
+          "image_url": "/skins/re/bikes/classic-350-medallion-bronze.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/new-classic-350/revamp/colors/medallion-bronze/medallion-bronze1.png"
         },
         {
           "id": "madras-red",
           "name": "Madras Red",
           "hex": "#b91c1c",
           "ex_showroom_inr": 196227,
-          "image_url": "/skins/re/bikes/classic-350-madras-red.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/classic-350-hero.webp"
+          "image_url": "/skins/re/bikes/classic-350-madras-red.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/new-classic-350/revamp/colors/madras-red/madras-red1.png"
         },
         {
           "id": "redditch-red",
           "name": "Redditch Red",
           "hex": "#b91c1c",
           "ex_showroom_inr": 188934,
-          "image_url": "/skins/re/bikes/classic-350-redditch-red.webp",
-          "source_image_url": "model-hero:/skins/re/bikes/classic-350-hero.webp"
+          "image_url": "/skins/re/bikes/classic-350-redditch-red.png",
+          "source_image_url": "https://www.royalenfield.com/content/dam/royal-enfield/motorcycles/new-classic-350/revamp/colors/redditch-red/redditch-red1.png"
         }
       ]
     }

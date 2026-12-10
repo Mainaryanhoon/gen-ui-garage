@@ -1,3 +1,4 @@
+import { buildAccessorySelectionForBike } from "@/lib/garage/smartRecommendations";
 import {
   BookingCardProps,
   CalculatorCardProps,
@@ -10,6 +11,11 @@ import {
   OnRoadBreakdown,
   RiderContext,
 } from "@/lib/schemas/garage";
+
+export type ComparisonSessionHint = Pick<
+  GarageSessionState,
+  "rankedBikeIds" | "recommendedBikeId"
+>;
 
 export interface BtrReadinessSnapshot {
   bikeName: string;
@@ -226,6 +232,67 @@ export function rankBikesForRider(
   return { rankedBikeIds, recommendedBikeId: rankedBikeIds[0] ?? catalogue.bikes[0].id };
 }
 
+/** Align BTR bar / header build with #1 ranked fit when current selection is missing, over budget, or not top. */
+export function syncActiveBuildToTopFit(
+  catalogue: Catalogue,
+  rider: RiderContext,
+  state: GarageSessionState
+): GarageSessionState {
+  const ranking = rankBikesForRider(catalogue, rider);
+  const rankedBikeIds =
+    state.rankedBikeIds && state.rankedBikeIds.length > 0
+      ? state.rankedBikeIds
+      : ranking.rankedBikeIds;
+  const recommendedBikeId =
+    state.recommendedBikeId ?? rankedBikeIds[0] ?? ranking.recommendedBikeId;
+
+  const topBike = catalogue.bikes.find((b) => b.id === recommendedBikeId);
+  if (!topBike) {
+    return { ...state, rankedBikeIds, recommendedBikeId };
+  }
+
+  const cap = rider.budgetOnRoadInr;
+  const lowestOnRoadForBike = (bikeId: string) => {
+    const bike = catalogue.bikes.find((b) => b.id === bikeId);
+    if (!bike) return { withinBudget: false };
+    const minVar = [...bike.variants].sort((a, b) => a.ex_showroom_inr - b.ex_showroom_inr)[0];
+    const onRoad = computeOnRoadBreakdown(catalogue, minVar.ex_showroom_inr, 0, rider.city);
+    return { withinBudget: onRoad.totalOnRoadInr <= cap, minVar };
+  };
+
+  const currentEntry = state.selectedBikeId
+    ? lowestOnRoadForBike(state.selectedBikeId)
+    : null;
+
+  const shouldSync =
+    !currentEntry ||
+    !currentEntry.withinBudget ||
+    state.selectedBikeId !== recommendedBikeId;
+
+  if (!shouldSync) {
+    return { ...state, rankedBikeIds, recommendedBikeId };
+  }
+
+  const { minVar } = lowestOnRoadForBike(recommendedBikeId);
+  const rec = buildAccessorySelectionForBike({
+    bike: topBike,
+    accessories: catalogue.accessories,
+    destination: rider.destination,
+    travelMonth: rider.travelMonth,
+    riderHeight: rider.riderHeight,
+    pillion: rider.pillion,
+  });
+
+  return {
+    ...state,
+    rankedBikeIds,
+    recommendedBikeId,
+    selectedBikeId: topBike.id,
+    selectedVariantId: minVar?.id ?? topBike.variants[0].id,
+    selectedAccessoryIds: rec.smartSelectedIds,
+  };
+}
+
 export function computeOnRoadBreakdown(
   catalogue: Catalogue,
   exShowroomInr: number,
@@ -250,37 +317,83 @@ export function computeEmi(
   totalOnRoadInr: number,
   downPaymentPct: number,
   tenureMonths: number,
-  aprPct: number
+  aprPct: number,
+  maxDownPaymentPct = 0.85
 ) {
-  const clampedPct = Math.min(Math.max(downPaymentPct, 0.1), 0.6);
+  const clampedPct = Math.min(Math.max(downPaymentPct, 0.1), maxDownPaymentPct);
+  const months = Math.min(60, Math.max(6, Math.round(tenureMonths)));
   const downPaymentInr = Math.round(totalOnRoadInr * clampedPct);
   const loanPrincipalInr = Math.max(0, totalOnRoadInr - downPaymentInr);
   const monthlyRate = aprPct / 12 / 100;
   let monthlyEmiInr = 0;
-  if (monthlyRate === 0) {
-    monthlyEmiInr = Math.round(loanPrincipalInr / tenureMonths);
+  if (loanPrincipalInr === 0) {
+    monthlyEmiInr = 0;
+  } else if (monthlyRate === 0) {
+    monthlyEmiInr = Math.round(loanPrincipalInr / months);
   } else {
-    const factor = Math.pow(1 + monthlyRate, tenureMonths);
+    const factor = Math.pow(1 + monthlyRate, months);
     monthlyEmiInr = Math.round((loanPrincipalInr * monthlyRate * factor) / (factor - 1));
   }
-  const totalPayableInr = monthlyEmiInr * tenureMonths;
+  const totalPayableInr = monthlyEmiInr * months;
   const totalInterestInr = Math.max(0, totalPayableInr - loanPrincipalInr);
   return {
     downPaymentPct: clampedPct,
     downPaymentInr,
     loanPrincipalInr,
-    tenureMonths,
+    tenureMonths: months,
     monthlyEmiInr,
     totalInterestInr,
     totalPayableInr,
   };
 }
 
+export interface BikeEmiOptionRow {
+  bikeId: string;
+  bikeName: string;
+  startingOnRoadMumbaiInr: number;
+  downPaymentInr: number;
+  tenureMonths: number;
+  monthlyEmiInr: number;
+}
+
+/** Grounded EMI across all catalogue bikes for a tenure + down payment (INR or %). */
+export function buildAllBikeEmiOptions(
+  catalogue: Catalogue,
+  opts: {
+    tenureMonths: number;
+    downPaymentInr?: number;
+    downPaymentPct?: number;
+  }
+): BikeEmiOptionRow[] {
+  const apr = catalogue.financeRules.defaultInterestRateApr;
+  const maxDp = catalogue.financeRules.maxDownPaymentPct;
+  const tenure = Math.min(60, Math.max(6, Math.round(opts.tenureMonths)));
+
+  return catalogue.bikes.map((b) => {
+    const minVar = [...b.variants].sort((a, b) => a.ex_showroom_inr - b.ex_showroom_inr)[0];
+    const onRoad = computeOnRoadBreakdown(catalogue, minVar.ex_showroom_inr, 0, catalogue.city);
+    let dpPct = opts.downPaymentPct ?? catalogue.financeRules.defaultDownPaymentPct;
+    if (typeof opts.downPaymentInr === "number" && onRoad.totalOnRoadInr > 0) {
+      const cappedInr = Math.min(opts.downPaymentInr, Math.round(onRoad.totalOnRoadInr * maxDp));
+      dpPct = Math.min(maxDp, Math.max(0.1, cappedInr / onRoad.totalOnRoadInr));
+    }
+    const emi = computeEmi(onRoad.totalOnRoadInr, dpPct, tenure, apr, maxDp);
+    return {
+      bikeId: b.id,
+      bikeName: b.name,
+      startingOnRoadMumbaiInr: onRoad.totalOnRoadInr,
+      downPaymentInr: emi.downPaymentInr,
+      tenureMonths: emi.tenureMonths,
+      monthlyEmiInr: emi.monthlyEmiInr,
+    };
+  });
+}
+
 export function buildComparisonProps(
   catalogue: Catalogue,
   rider: RiderContext,
   filterBikeIds?: string[],
-  rankedBikeIds?: string[]
+  sessionHint?: ComparisonSessionHint
 ): ComparisonCardProps {
   const targetBikes =
     filterBikeIds && filterBikeIds.length > 0
@@ -288,10 +401,11 @@ export function buildComparisonProps(
       : catalogue.bikes;
 
   const ranking =
-    rankedBikeIds && rankedBikeIds.length > 0
-      ? rankedBikeIds
+    sessionHint?.rankedBikeIds && sessionHint.rankedBikeIds.length > 0
+      ? sessionHint.rankedBikeIds
       : rankBikesForRider(catalogue, rider).rankedBikeIds;
-  const recommendedBikeId = ranking[0] ?? targetBikes[0]?.id;
+  const recommendedBikeId =
+    sessionHint?.recommendedBikeId ?? ranking[0] ?? targetBikes[0]?.id;
 
   const isSpitiOrAdv = isHighAltitudeTrip(rider);
   const isHighway = isCoastalOrHighwayTrip(rider);
@@ -458,7 +572,8 @@ export function buildCalculatorProps(
     cfg.breakdown.totalOnRoadInr,
     state.downPaymentPct,
     state.tenureMonths,
-    catalogue.financeRules.defaultInterestRateApr
+    catalogue.financeRules.defaultInterestRateApr,
+    catalogue.financeRules.maxDownPaymentPct
   );
 
   return {
@@ -525,7 +640,8 @@ export function buildHandoffBriefProps(
     cfg.breakdown.totalOnRoadInr,
     state.downPaymentPct,
     state.tenureMonths,
-    catalogue.financeRules.defaultInterestRateApr
+    catalogue.financeRules.defaultInterestRateApr,
+    catalogue.financeRules.maxDownPaymentPct
   );
   const dealer =
     catalogue.dealers.find((d) => d.id === state.selectedDealerId) ?? catalogue.dealers[0];

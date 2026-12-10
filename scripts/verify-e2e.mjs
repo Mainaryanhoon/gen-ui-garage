@@ -190,6 +190,8 @@ try {
 
   // 7. Priya 5'3 daily commute: Chatbot label, no markdown asterisks, Guerrilla 450 TOP FIT
   await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: /Reset/i }).first().click();
+  await page.waitForSelector('#discovery-heading', { timeout: 15000 });
   const chatbotLabel = await page.locator('body').innerText();
   assert(/Chatbot/.test(chatbotLabel), 'Left widget must be labelled Chatbot');
   assert(!/Shopping Assistant/.test(chatbotLabel), 'Left widget must not say Shopping Assistant');

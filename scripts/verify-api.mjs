@@ -59,7 +59,17 @@ try {
   const scram = items.find((i) => i.bikeId === 'scram-440');
   assert(classic.withinBudget === true && scram.withinBudget === true, 'Classic 350 and Scram 440 should be within ₹3L Mumbai on-road');
   assert(him.withinBudget === false, 'Himalayan 450 (>₹3.7L on-road) must be flagged over ₹3L budget');
-  console.log('2. /api/garage Mumbai on-road ₹3L budget filtering verified');
+  const top = items[0];
+  assert(top?.recommended === true, 'First comparison row must be TOP FIT');
+  assert(
+    under3L.nextState.selectedBikeId === top?.bikeId,
+    `BTR session must sync to #1 fit (${top?.bikeId}), got ${under3L.nextState.selectedBikeId}`
+  );
+  assert(
+    under3L.nextState.selectedBikeId !== 'himalayan-450' || top?.bikeId === 'himalayan-450',
+    'Under ₹3L must not keep default Himalayan as active build when it is over budget'
+  );
+  console.log('2. /api/garage Mumbai on-road ₹3L budget filtering + BTR sync verified');
 
   // 3. Verify Classic 350 build + "make it black" universal colour matching
   const classicRes = await fetch(`${BASE_URL}/api/garage`, {
@@ -124,6 +134,42 @@ try {
   assert(/Guerrilla 450/i.test(priya.response.assistantMessage), 'Editorial must name Guerrilla 450');
   assert(!String(priya.response.assistantMessage).includes('**'), 'Editorial must not leak markdown asterisks');
   console.log('6. /api/garage Priya 5\'3 daily commute Guerrilla 450 TOP FIT verified');
+
+  const emi6Res = await fetch(`${BASE_URL}/api/garage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: 'api-test-emi-6m',
+      message:
+        'i will do the downpayment of 2 lakhs and want just max of 6 months of emi what options do i have?',
+      action: 'prompt',
+    }),
+  });
+  const emi6 = await emi6Res.json();
+  assert(emi6.response.component === 'CalculatorCard', `6m/2L finance must open CalculatorCard, got ${emi6.response.component}`);
+  assert(emi6.nextState.tenureMonths === 6, `tenure must be 6 months, got ${emi6.nextState.tenureMonths}`);
+  const dpInr = emi6.response.props?.downPaymentInr ?? 0;
+  assert(dpInr >= 180000 && dpInr <= 220000, `₹2L down should land near ₹2,00,000, got ${dpInr}`);
+  assert(
+    /Classic 350|Scram 440|Guerrilla|Bear|Himalayan/i.test(emi6.response.assistantMessage),
+    'Assistant must mention lineup EMI options'
+  );
+  console.log('7. /api/garage ₹2L down + 6m lineup EMI verified');
+
+  const emi36Res = await fetch(`${BASE_URL}/api/garage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: 'api-test-emi-36m',
+      message: 'What would the monthly EMI be for 36 months?',
+      action: 'prompt',
+    }),
+  });
+  const emi36 = await emi36Res.json();
+  assert(emi36.response.component === 'CalculatorCard', `36m EMI must open CalculatorCard, got ${emi36.response.component}`);
+  assert(emi36.nextState.tenureMonths === 36, `tenure must be 36, got ${emi36.nextState.tenureMonths}`);
+  assert(emi36.response.props.monthlyEmiInr > 0, 'Calculator must expose grounded monthlyEmiInr');
+  console.log('8. /api/garage 36-month EMI CalculatorCard verified');
 
   console.log('\nALL API VERIFICATIONS PASSED!');
 } catch (err) {

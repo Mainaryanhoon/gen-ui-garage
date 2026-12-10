@@ -34,6 +34,14 @@ export async function POST(request: Request) {
       );
     }
 
+    const message = parsed.data.message.trim();
+    if (parsed.data.action === "prompt" && !message) {
+      return NextResponse.json(
+        { error: "Please enter a riding question or model." },
+        { status: 400 }
+      );
+    }
+
     const catalogue = getCatalogue(parsed.data.skinId);
     const rider = parsed.data.rider ?? {
       riderName: catalogue.demoPreset.riderName,
@@ -50,7 +58,7 @@ export async function POST(request: Request) {
     const result = await runGarageTurn({
       sessionId: parsed.data.sessionId,
       skinId: parsed.data.skinId,
-      message: parsed.data.message,
+      message,
       action: parsed.data.action,
       targetComponent: parsed.data.targetComponent,
       rider,

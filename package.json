@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "qa-agent": "node scripts/qa-agent.mjs"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.3.0",

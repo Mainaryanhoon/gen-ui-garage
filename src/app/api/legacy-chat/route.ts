@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { computeEmi, computeOnRoadBreakdown } from "@/lib/catalogue/builders";
+import {
+  buildAllBikeEmiOptions,
+  computeEmi,
+  computeOnRoadBreakdown,
+  formatInr,
+} from "@/lib/catalogue/builders";
 import { getCatalogue } from "@/lib/catalogue/reCatalogue";
 
 interface LegacyChatRequest {
@@ -11,6 +16,40 @@ interface LegacyChatRequest {
 interface LegacyChatResponse {
   reply: string;
   linkLabel: string;
+}
+
+function parseFinanceIntent(message: string): {
+  tenureMonths: number;
+  downPaymentInr?: number;
+  wantsLineupOptions: boolean;
+} {
+  const q = message.toLowerCase();
+  let tenureMonths = 36;
+  if (/\b6\s*(?:m|mo|months?)\b|\bmax of 6\b|\bjust 6\s*months?\b/.test(q)) {
+    tenureMonths = 6;
+  } else if (/\b36\s*(?:m|mo|months?)\b/.test(q)) {
+    tenureMonths = 36;
+  } else if (/\b12\s*(?:m|mo|months?)\b/.test(q)) {
+    tenureMonths = 12;
+  } else if (/\b24\s*(?:m|mo|months?)\b/.test(q)) {
+    tenureMonths = 24;
+  } else if (/\b48\s*(?:m|mo|months?)\b/.test(q)) {
+    tenureMonths = 48;
+  } else if (/\b60\s*(?:m|mo|months?)\b/.test(q)) {
+    tenureMonths = 60;
+  }
+
+  let downPaymentInr: number | undefined;
+  const lakhDp = q.match(/(\d+(?:\.\d+)?)\s*(?:l|lac|lakh|lakhs)\b/);
+  if (lakhDp && /(down\s*payment|downpayment|\bdown\b|pay)/.test(q)) {
+    downPaymentInr = Math.round(Number.parseFloat(lakhDp[1]) * 100000);
+  }
+
+  const wantsLineupOptions =
+    /(what options|options do i have|which bike)/.test(q) ||
+    (downPaymentInr !== undefined && tenureMonths === 6);
+
+  return { tenureMonths, downPaymentInr, wantsLineupOptions };
 }
 
 function quoteBike(catalogue: ReturnType<typeof getCatalogue>, bikeId: string) {
@@ -55,15 +94,37 @@ function deterministicGroundedReply(skinId: string, message: string): LegacyChat
     };
   }
 
-  if (/(emi|loan|finance|monthly|down payment|tenure)/.test(q)) {
+  if (/(emi|loan|finance|monthly|down payment|downpayment|tenure)/.test(q)) {
+    const finance = parseFinanceIntent(message);
+    const apr = catalogue.financeRules.defaultInterestRateApr;
+    const maxDp = catalogue.financeRules.maxDownPaymentPct;
+
+    if (finance.wantsLineupOptions || finance.downPaymentInr) {
+      const rows = buildAllBikeEmiOptions(catalogue, {
+        tenureMonths: finance.tenureMonths,
+        downPaymentInr: finance.downPaymentInr,
+      });
+      const summary = rows
+        .map((r) => `${r.bikeName} ${formatInr(r.monthlyEmiInr)}/mo`)
+        .join("; ");
+      const dpLabel = finance.downPaymentInr
+        ? formatInr(finance.downPaymentInr)
+        : "your chosen down payment";
+      return {
+        reply: `At ${dpLabel} down over ${finance.tenureMonths} months (${apr}% APR, ${catalogue.city} on-road starting prices): ${summary}. Adjust tenure and down payment on our calculator page:`,
+        linkLabel: "Open EMI Calculator Page ↗",
+      };
+    }
+
     const emi = computeEmi(
       himalayan.breakdown.totalOnRoadInr,
       0.2,
-      36,
-      catalogue.financeRules.defaultInterestRateApr
+      finance.tenureMonths,
+      apr,
+      maxDp
     );
     return {
-      reply: `For the ${himalayan.bike.name} (₹${himalayan.breakdown.totalOnRoadInr.toLocaleString("en-IN")} on-road ${catalogue.city}), with 20% down over 36 months at ${catalogue.financeRules.defaultInterestRateApr}% p.a., estimated EMI is ₹${emi.monthlyEmiInr.toLocaleString("en-IN")}/month. You can adjust tenure and down payment on our calculator page:`,
+      reply: `For the ${himalayan.bike.name} (₹${himalayan.breakdown.totalOnRoadInr.toLocaleString("en-IN")} on-road ${catalogue.city}), with 20% down over ${finance.tenureMonths} months at ${apr}% p.a., estimated EMI is ₹${emi.monthlyEmiInr.toLocaleString("en-IN")}/month. You can adjust tenure and down payment on our calculator page:`,
       linkLabel: "Open EMI Calculator Page ↗",
     };
   }
@@ -103,7 +164,10 @@ export async function POST(req: Request) {
     const skinId = body.skinId || "re";
     const message = (body.message || "").trim();
     if (!message) {
-      return NextResponse.json({ error: "Message is required" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Please enter a riding question or model." },
+        { status: 400 }
+      );
     }
 
     const catalogue = getCatalogue(skinId);

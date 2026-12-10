@@ -16,16 +16,28 @@ const GREETING: ChatMessage = {
   text: "Hi! How can I help you today?",
 };
 
+export interface StaticBrochureShowcaseBike {
+  id: string;
+  name: string;
+  category: string;
+  heroImageUrl: string;
+  startingOnRoadInr?: number;
+}
+
 interface Props {
   skinId?: string;
   mirroredMessage?: { id: string; text: string } | null;
   resetNonce?: number;
+  showcaseBikes?: StaticBrochureShowcaseBike[];
+  heroBackdropUrl?: string;
 }
 
 export function StaticBrochureChatbot({
   skinId = "re",
   mirroredMessage = null,
   resetNonce = 0,
+  showcaseBikes = [],
+  heroBackdropUrl,
 }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([GREETING]);
   const [loading, setLoading] = useState(false);
@@ -170,6 +182,19 @@ export function StaticBrochureChatbot({
           </div>
 
           <div className="relative overflow-hidden border border-neutral-800 bg-gradient-to-r from-[#141414] via-[#1c1414] to-[#111111] p-6">
+            {heroBackdropUrl ? (
+              <>
+                <div
+                  className="absolute inset-0 bg-cover bg-right opacity-35"
+                  style={{ backgroundImage: `url(${heroBackdropUrl})` }}
+                  aria-hidden="true"
+                />
+                <div
+                  className="absolute inset-0 bg-gradient-to-r from-[#141414] via-[#141414]/90 to-transparent"
+                  aria-hidden="true"
+                />
+              </>
+            ) : null}
             <div className="relative z-10 max-w-md space-y-2">
               <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-neutral-400">Homepage</div>
               <h3 className="font-display text-2xl font-bold uppercase tracking-wide text-white">RIDE FURTHER</h3>
@@ -191,13 +216,37 @@ export function StaticBrochureChatbot({
               <span className="text-[10px] text-neutral-500">Static showcase</span>
             </div>
             <div className="grid grid-cols-3 gap-3">
-              {["Model A", "Model B", "Model C"].map((label) => (
-                <div key={label} className="space-y-1.5 border border-neutral-800 bg-[#141414] p-3">
-                  <div className="flex h-12 items-center justify-center bg-neutral-900 text-[10px] uppercase tracking-wider text-neutral-500">
-                    Model
+              {(showcaseBikes.length > 0
+                ? showcaseBikes
+                : [
+                    { id: "a", name: "Himalayan 450", category: "Adventure", heroImageUrl: "" },
+                    { id: "b", name: "Classic 350", category: "Heritage", heroImageUrl: "" },
+                    { id: "c", name: "Guerrilla 450", category: "Roadster", heroImageUrl: "" },
+                  ]
+              ).map((bike) => (
+                <div key={bike.id} className="space-y-1.5 border border-neutral-800 bg-[#141414] p-2.5">
+                  <div className="flex h-[72px] items-center justify-center overflow-hidden bg-neutral-950">
+                    {bike.heroImageUrl ? (
+                      <img
+                        src={bike.heroImageUrl}
+                        alt=""
+                        className="h-full w-full object-contain object-center opacity-90"
+                      />
+                    ) : (
+                      <span className="text-[10px] uppercase tracking-wider text-neutral-600">
+                        Studio
+                      </span>
+                    )}
                   </div>
-                  <div className="font-display text-xs uppercase tracking-wide text-neutral-200">{label}</div>
-                  <div className="text-[10px] text-neutral-500">Explore →</div>
+                  <div className="font-display text-[11px] uppercase tracking-wide text-neutral-100">
+                    {bike.name}
+                  </div>
+                  <div className="text-[10px] text-neutral-500">
+                    {bike.category}
+                    {bike.startingOnRoadInr
+                      ? ` · from ₹${bike.startingOnRoadInr.toLocaleString("en-IN")}`
+                      : ""}
+                  </div>
                 </div>
               ))}
             </div>

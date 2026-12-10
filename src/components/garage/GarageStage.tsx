@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Shield,
 } from "lucide-react";
+import { ArrivalBikeCarousel } from "@/components/garage/ArrivalBikeCarousel";
 import { BookingCard } from "@/components/garage/BookingCard";
 import { BrandMark } from "@/components/garage/BrandMark";
 import { ShowroomCopy } from "@/components/garage/ShowroomCopy";
@@ -62,6 +63,7 @@ interface Props {
   externalStepTrigger?: { step: 1 | 2 | 3 | 4; nonce: number } | null;
   externalPromptTrigger?: { id: string; text: string } | null;
   onMirrorToLegacyChat?: (payload: { userText: string }) => void;
+  onUserActivity?: () => void;
 }
 
 interface StoredSnapshot {
@@ -93,6 +95,7 @@ export function GarageStage({
   externalStepTrigger = null,
   externalPromptTrigger = null,
   onMirrorToLegacyChat,
+  onUserActivity,
 }: Props) {
   const sessionKey = useMemo(
     () => (initialRider.riderName !== "Rider" ? `handoff_${initialRider.riderName.toLowerCase()}` : "cold_mumbai"),
@@ -284,6 +287,7 @@ export function GarageStage({
 
   function dispatchPrompt(trimmed: string, mirror: boolean) {
     if (!trimmed) return;
+    onUserActivity?.();
     setPromptInput("");
     if (mirror) onMirrorToLegacyChat?.({ userText: trimmed });
     void syncWithServer({
@@ -300,6 +304,7 @@ export function GarageStage({
 
   function handleChipClick(chip: string) {
     if (isSending) return;
+    onUserActivity?.();
     onMirrorToLegacyChat?.({ userText: chip });
     void syncWithServer({
       message: chip,
@@ -737,17 +742,13 @@ export function GarageStage({
         {agentResponse.component === null && isDiscovery && (
           <section
             aria-labelledby="discovery-heading"
-            className={`relative overflow-hidden border border-[#292929] bg-[#111111] space-y-4 ${
-              embedded ? "p-4" : "p-6 sm:p-10 space-y-6"
+            className={`relative flex min-h-[460px] flex-col justify-between overflow-hidden border border-[#292929] bg-[#0b0b0c] ${
+              embedded ? "p-4 pb-16" : "p-6 pb-20 sm:p-8 sm:pb-20"
             }`}
           >
-            <div
-              className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-[0.22]"
-              style={{ backgroundImage: "url(/skins/re/atmosphere/home-ride.png)" }}
-              aria-hidden="true"
-            />
-            <div className="re-hero-shade pointer-events-none absolute inset-0" aria-hidden="true" />
-            <div className="relative z-[1] flex flex-wrap items-center justify-between gap-4 border-b border-[#353535]/70 pb-5">
+            <ArrivalBikeCarousel catalogue={catalogue} className="z-0" interactiveDots />
+            <div className="relative z-10 flex flex-1 flex-col">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-4 border-b border-[#353535]/70 pb-5">
               <div>
                 <p className="re-eyebrow">
                   {String(agentResponse.props.subtitle || "Mumbai Showroom")}
@@ -772,18 +773,18 @@ export function GarageStage({
               </button>
             </div>
 
-            <p className="relative z-[1] text-xs uppercase tracking-[0.12em] text-[#e6e5e0]">
+            <p className="mt-6 mb-4 text-[11px] font-medium uppercase tracking-[0.18em] text-[#a8a8a8]">
               {String(agentResponse.props.promptLabel || theme.copy.emptyPromptHint)}
             </p>
 
-            <div className="relative z-[1] grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               {agentResponse.suggestedActions.map((option) => (
                 <button
                   key={option}
                   type="button"
                   disabled={isSending}
                   onClick={() => handleChipClick(option)}
-                  className="group flex items-center justify-between border border-[#353535] bg-[#171717]/85 px-5 py-4 text-left transition-colors hover:border-[#c2aa67] hover:bg-[#1a1812] disabled:opacity-50 cursor-pointer"
+                  className="group flex items-center justify-between border border-[#353535] bg-[#171717]/90 px-5 py-4 text-left backdrop-blur-[2px] transition-colors hover:border-[#c2aa67] hover:bg-[#1a1812] disabled:opacity-50 cursor-pointer"
                 >
                   <span className="font-sans text-sm text-[#f3f3f0] group-hover:text-[#c2aa67]">
                     {option}
@@ -791,6 +792,7 @@ export function GarageStage({
                   <ArrowRight className="h-4 w-4 shrink-0 text-[#737373] group-hover:text-[#c2aa67]" aria-hidden="true" />
                 </button>
               ))}
+            </div>
             </div>
           </section>
         )}

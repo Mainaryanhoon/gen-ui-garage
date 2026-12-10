@@ -97,7 +97,7 @@ export function CalculatorCard({
             <span className="block text-xs font-bold uppercase tracking-[0.2em] text-[#c9c9c9]">
               Loan Tenure (Months)
             </span>
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
               {data.allowedTenuresMonths.map((months) => {
                 const active = months === data.tenureMonths;
                 return (

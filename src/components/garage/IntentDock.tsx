@@ -12,6 +12,7 @@ interface Props {
   onSubmit: (e: FormEvent) => void;
   onChipClick: (chip: string) => void;
   variant?: "floating" | "shell";
+  chipsTestId?: string;
 }
 
 type SpeechCtor = new () => {
@@ -43,6 +44,7 @@ export function IntentDock({
   onSubmit,
   onChipClick,
   variant = "floating",
+  chipsTestId,
 }: Props) {
   const [listening, setListening] = useState(false);
   const recRef = useRef<InstanceType<SpeechCtor> | null>(null);
@@ -89,7 +91,10 @@ export function IntentDock({
       } ${isSending ? "re-brass-pulse" : ""}`}
     >
       {chips.length > 0 && (
-        <div className="mb-2.5 flex flex-wrap items-center gap-2">
+        <div
+          data-testid={chipsTestId}
+          className="mb-2.5 flex flex-wrap items-center gap-2"
+        >
           {chips.map((chip) => (
             <button
               key={chip}

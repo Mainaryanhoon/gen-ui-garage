@@ -145,10 +145,10 @@ const catalogue = {
   financeRules: {
     defaultInterestRateApr: 9.5,
     minDownPaymentPct: 0.1,
-    maxDownPaymentPct: 0.6,
+    maxDownPaymentPct: 0.85,
     defaultDownPaymentPct: 0.2,
     defaultTenureMonths: 36,
-    allowedTenuresMonths: [12, 24, 36, 48, 60],
+    allowedTenuresMonths: [6, 12, 24, 36, 48, 60],
   },
   demoPreset: {
     riderName: 'Priya',

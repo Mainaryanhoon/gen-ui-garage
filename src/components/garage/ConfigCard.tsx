@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, ChevronRight, Ruler, UserRound } from "lucide-react";
 import { RiderFitOverlay } from "@/components/garage/RiderFitOverlay";
 import { formatInr } from "@/lib/catalogue/builders";
@@ -39,30 +39,6 @@ function accessoryZone(acc: Pick<Accessory, "id" | "name">): FitmentZone {
   return "luggage";
 }
 
-function studioFinishFilter(hex: string): string {
-  const { r, g, b } = hexToRgb(hex);
-  const hue = Math.round((Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b) * 180) / Math.PI);
-  const max = Math.max(r, g, b) / 255;
-  const min = Math.min(r, g, b) / 255;
-  const sat = 0.7 + (max - min);
-  const bright = 0.68 + ((r + g + b) / 765) * 0.5;
-  return `sepia(0.42) saturate(${sat.toFixed(2)}) hue-rotate(${hue}deg) brightness(${bright.toFixed(2)}) contrast(1.08)`;
-}
-
-function hexToRgb(hex: string): { r: number; g: number; b: number } {
-  const raw = hex.replace("#", "");
-  const normalized =
-    raw.length === 3
-      ? raw
-          .split("")
-          .map((c) => c + c)
-          .join("")
-      : raw;
-  const n = Number.parseInt(normalized, 16);
-  if (!Number.isFinite(n)) return { r: 212, g: 175, b: 55 };
-  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
-}
-
 export function ConfigCard({
   data,
   theme,
@@ -81,10 +57,7 @@ export function ConfigCard({
   const prevTotal = useRef(breakdown.totalOnRoadInr);
   const lowSeatActive = selectedAccessoryIds.some((id) => id.includes("low"));
   const seatHeightMm = lowSeatActive ? bike.min_seat_height_mm : bike.std_seat_height_mm;
-  const activeGma = compatibleAccessories.filter((a) => selectedAccessoryIds.includes(a.id));
-  const glow = useMemo(() => hexToRgb(selectedVariant.hex), [selectedVariant.hex]);
-  const studioGlow = `radial-gradient(ellipse at 58% 48%, rgba(${glow.r},${glow.g},${glow.b},0.42) 0%, rgba(14,14,14,0.92) 54%, rgba(10,10,10,1) 100%)`;
-  const paintFilter = useMemo(() => studioFinishFilter(selectedVariant.hex), [selectedVariant.hex]);
+  const effectiveSeatMm = seatHeightMm;
 
   useEffect(() => {
     const delta = breakdown.totalOnRoadInr - prevTotal.current;
@@ -144,59 +117,76 @@ export function ConfigCard({
             </button>
           </div>
 
-          {/* Studio spotlight stage */}
           <div
-            className={`re-studio-glow relative flex items-center justify-center overflow-hidden ${
-              compact ? "min-h-[240px] p-4" : "min-h-[290px] sm:min-h-[340px] p-6"
+            data-testid="config-telemetry-bar"
+            className="mx-5 mt-4 mb-3 flex flex-wrap items-center justify-between gap-2"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                data-testid="badge-seat-height"
+                className="rounded border border-[#353535] bg-[#141414] px-2.5 py-1 text-[11px] font-medium text-[#e5e5e5]"
+              >
+                Seat Height:{" "}
+                <strong className="text-[#c2aa67]">
+                  {lowSeatActive
+                    ? `${bike.std_seat_height_mm}→${effectiveSeatMm}mm`
+                    : `${effectiveSeatMm}mm`}
+                </strong>
+              </span>
+              <span
+                data-testid="badge-clearance"
+                className="rounded border border-[#353535] bg-[#141414] px-2.5 py-1 text-[11px] font-medium text-[#e5e5e5]"
+              >
+                Ground Clearance: {bike.ground_clearance_mm}mm
+              </span>
+              <span
+                data-testid="badge-fitted-count"
+                className="rounded border border-[#353535] bg-[#141414] px-2.5 py-1 text-[11px] font-medium text-[#e5e5e5]"
+              >
+                {selectedAccessoryIds.length} GMA Fitted
+              </span>
+            </div>
+            <button
+              type="button"
+              data-testid="toggle-rider-fit"
+              onClick={() => setShowRiderFit((v) => !v)}
+              aria-pressed={showRiderFit}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded border px-3 py-1 text-[11px] font-semibold uppercase tracking-wider transition ${
+                showRiderFit
+                  ? "border-[#c2aa67] bg-[#c2aa67]/15 text-[#c2aa67]"
+                  : "border-[#353535] bg-[#141414] text-[#e5e5e5] hover:border-[#52525b]"
+              }`}
+            >
+              <UserRound className="h-3 w-3" aria-hidden="true" />
+              {showRiderFit ? "Hide Rider Fit" : "Check Rider Fit"}
+            </button>
+          </div>
+
+          {/* Clean obsidian studio — real variant photo, no colour wash */}
+          <div
+            className={`relative mx-5 mb-5 flex items-center justify-center overflow-hidden rounded-xl border border-[#292929] bg-[#0b0b0c] ${
+              compact ? "min-h-[220px] p-4" : "min-h-[260px] p-4 sm:min-h-[300px]"
             }`}
-            style={{ background: studioGlow }}
           >
             <span
-              className="pointer-events-none absolute left-[12%] top-[10%] z-0 font-sans text-[clamp(40px,6vw,82px)] font-extrabold leading-none tracking-tight text-[#181818] whitespace-nowrap"
+              className="pointer-events-none absolute left-[8%] top-[8%] z-0 font-sans text-[clamp(32px,5vw,64px)] font-extrabold leading-none tracking-tight text-[#151515] whitespace-nowrap"
               aria-hidden="true"
             >
               {bike.name.toUpperCase()}
             </span>
-            <div className="absolute left-4 top-4 z-10 flex flex-wrap gap-1.5">
-              <span className="border border-[#c2aa67]/60 bg-[#0c0c0c]/85 px-2 py-1 font-mono text-[10px] text-[#e5e5e5]">
-                Seat Height{" "}
-                {lowSeatActive
-                  ? `${bike.std_seat_height_mm}mm → ${seatHeightMm}mm Low Seat Fit`
-                  : `${seatHeightMm}mm`}
-              </span>
-              <span className="border border-[#c2aa67]/60 bg-[#0c0c0c]/85 px-2 py-1 font-mono text-[10px] text-[#e5e5e5]">
-                Ground Clearance {bike.ground_clearance_mm}mm
-              </span>
-              {activeGma.slice(0, 3).map((acc) => (
-                <span
-                  key={acc.id}
-                  className="border border-[#3a3528] bg-[#0c0c0c]/85 px-2 py-1 text-[10px] text-[#c2aa67]"
-                >
-                  {acc.name}
-                </span>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowRiderFit((v) => !v)}
-              aria-pressed={showRiderFit}
-              className="absolute right-4 top-4 z-20 inline-flex items-center gap-1.5 border border-[#c2aa67] bg-[#0c0c0c]/90 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-widest text-[#c2aa67] hover:bg-[#c2aa67] hover:text-[#0c0c0c] transition-colors cursor-pointer"
-            >
-              <UserRound className="h-3 w-3" aria-hidden="true" />
-              Check Rider Fit
-            </button>
-            <div className="relative z-[1] transition-all duration-300">
+            <div
+              className="pointer-events-none absolute inset-x-12 bottom-3 z-0 h-10 rounded-full opacity-[0.15] blur-2xl transition-colors duration-500"
+              style={{ backgroundColor: selectedVariant.hex || "#c2aa67" }}
+              aria-hidden="true"
+            />
+            <div className="relative z-[1] w-full transition-opacity duration-300">
               <img
                 key={selectedVariant.id}
-                src={selectedVariant.image_url}
-                alt={`${bike.name} in ${selectedVariant.name}`}
-                className="max-h-[280px] w-auto object-contain drop-shadow-[0_24px_48px_rgba(0,0,0,0.9)] transition-all duration-300"
-                style={{ filter: paintFilter }}
-              />
-              <div
-                className="pointer-events-none absolute inset-0 mix-blend-color opacity-40 transition-colors duration-300"
-                style={{ backgroundColor: selectedVariant.hex }}
-                aria-hidden="true"
+                data-testid="config-bike-img"
+                src={selectedVariant.image_url || bike.hero_image_url}
+                alt={`${bike.name} — ${selectedVariant.name}`}
+                className="mx-auto max-h-[240px] w-full object-contain drop-shadow-[0_20px_40px_rgba(0,0,0,0.85)]"
+                style={{ filter: "none" }}
               />
             </div>
             {(Object.keys(ZONE_LAYOUT) as FitmentZone[]).map((zone) => {

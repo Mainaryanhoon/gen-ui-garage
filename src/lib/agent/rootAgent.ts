@@ -14,7 +14,13 @@ import {
   buildConfigProps,
   buildHandoffBriefProps,
   getCatalogue,
+  syncActiveBuildToTopFit,
 } from "@/lib/catalogue/reCatalogue";
+import {
+  buildAllBikeEmiOptions,
+  computeOnRoadBreakdown,
+  formatInr,
+} from "@/lib/catalogue/builders";
 import {
   buildAccessorySelectionForBike,
   matchVariantForColorQuery,
@@ -402,10 +408,48 @@ function runDeterministicTurn(
   if (lower.includes("sunday")) nextState.selectedDay = "Sunday";
   if (lower.includes("saturday")) nextState.selectedDay = "Saturday";
 
-  const tenureMatch = lower.match(/\b(12|24|36|48|60)\s*(?:m|mo|months?)\b/);
+  const tenureMatch = lower.match(/\b(6|12|24|36|48|60)\s*(?:m|mo|months?)\b/);
   if (tenureMatch) nextState.tenureMonths = Number.parseInt(tenureMatch[1], 10);
-  const dpMatch = lower.match(/\b(10|15|20|25|30|35|40|45|50|55|60)\s*%/);
-  if (dpMatch) nextState.downPaymentPct = Number.parseInt(dpMatch[1], 10) / 100;
+  if (/\bmax of 6\b|\bjust 6\s*months?\b|\bonly 6\s*months?\b/.test(lower)) {
+    nextState.tenureMonths = 6;
+  }
+  const dpMatch = lower.match(/\b(10|15|20|25|30|35|40|45|50|55|60|70|75|80|85)\s*%/);
+  if (dpMatch) {
+    nextState.downPaymentPct = Math.min(
+      catalogue.financeRules.maxDownPaymentPct,
+      Number.parseInt(dpMatch[1], 10) / 100
+    );
+  }
+  if (/(down\s*payment|downpayment|\bdown\b)/.test(lower)) {
+    const lakhDp = lower.match(/(\d+(?:\.\d+)?)\s*(?:l|lac|lakh|lakhs)\b/);
+    if (lakhDp) {
+      const dpInr = Math.round(Number.parseFloat(lakhDp[1]) * 100000);
+      const bikeForDp =
+        catalogue.bikes.find((b) => b.id === nextState.selectedBikeId) ?? catalogue.bikes[0];
+      const varForDp =
+        bikeForDp.variants.find((v) => v.id === nextState.selectedVariantId) ??
+        bikeForDp.variants[0];
+      const accTotal = catalogue.accessories
+        .filter(
+          (a) =>
+            a.compatible_bike_ids.includes(bikeForDp.id) &&
+            nextState.selectedAccessoryIds.includes(a.id)
+        )
+        .reduce((sum, a) => sum + a.price_inr, 0);
+      const onRoad = computeOnRoadBreakdown(
+        catalogue,
+        varForDp.ex_showroom_inr,
+        accTotal,
+        nextRider.city
+      );
+      if (onRoad.totalOnRoadInr > 0) {
+        nextState.downPaymentPct = Math.min(
+          catalogue.financeRules.maxDownPaymentPct,
+          Math.max(0.1, dpInr / onRoad.totalOnRoadInr)
+        );
+      }
+    }
+  }
 
   let component: ComponentName | undefined = input.targetComponent;
   const configIntent =
@@ -427,7 +471,7 @@ function runDeterministicTurn(
     lower.includes("monthly") ||
     lower.includes("down payment") ||
     lower.includes("tenure") ||
-    /\b(12|24|36|48|60)\s*m\b/.test(lower);
+    /\b(6|12|24|36|48|60)\s*m\b/.test(lower);
   const bookIntent =
     lower.includes("book") ||
     lower.includes("test ride") ||
@@ -491,11 +535,12 @@ function runDeterministicTurn(
 
   switch (component) {
     case "ComparisonCard": {
-      const props = buildComparisonProps(catalogue, nextRider);
+      const syncedState = syncActiveBuildToTopFit(catalogue, nextRider, nextState);
+      const props = buildComparisonProps(catalogue, nextRider, undefined, syncedState);
       const top = props.items[0];
       const second = props.items[1];
       return {
-        nextState,
+        nextState: syncedState,
         nextRider,
         engine: "grounded-deterministic",
         activeAgent: "matchmaking_advisor_agent",
@@ -528,13 +573,32 @@ function runDeterministicTurn(
     }
     case "CalculatorCard": {
       const props = buildCalculatorProps(catalogue, nextRider, nextState);
+      const wantsLineup =
+        /(what options|options do i have|which bike|lineup)/.test(lower) ||
+        (/(down\s*payment|downpayment|\bdown\b)/.test(lower) &&
+          /(6|six)\s*months?/.test(lower));
+      let assistantMessage = `On your ₹${props.breakdown.totalOnRoadInr.toLocaleString("en-IN")} ${props.bikeName} (${props.variantName}) ${nextRider.city} build, ${Math.round(props.downPaymentPct * 100)}% down brings EMI to ₹${props.monthlyEmiInr.toLocaleString("en-IN")}/month over ${props.tenureMonths} months.`;
+      if (wantsLineup) {
+        const lakhDp = lower.match(/(\d+(?:\.\d+)?)\s*(?:l|lac|lakh|lakhs)\b/);
+        const dpInr = lakhDp
+          ? Math.round(Number.parseFloat(lakhDp[1]) * 100000)
+          : props.downPaymentInr;
+        const rows = buildAllBikeEmiOptions(catalogue, {
+          tenureMonths: props.tenureMonths,
+          downPaymentInr: dpInr,
+        });
+        const summary = rows
+          .map((r) => `${r.bikeName} ₹${r.monthlyEmiInr.toLocaleString("en-IN")}/mo`)
+          .join("; ");
+        assistantMessage = `With ${formatInr(dpInr)} down over ${props.tenureMonths} months at ${props.aprPct}% APR in ${nextRider.city}: ${summary}. Calculator shows your active ${props.bikeName} build.`;
+      }
       return {
         nextState,
         nextRider,
         engine: "grounded-deterministic",
         activeAgent: "emi_finance_advisor_agent",
         response: {
-          assistantMessage: `On your ₹${props.breakdown.totalOnRoadInr.toLocaleString("en-IN")} ${props.bikeName} (${props.variantName}) ${nextRider.city} build, ${Math.round(props.downPaymentPct * 100)}% down brings EMI to ₹${props.monthlyEmiInr.toLocaleString("en-IN")}/month over ${props.tenureMonths} months.`,
+          assistantMessage,
           component: "CalculatorCard",
           props: props as unknown as Record<string, unknown>,
           suggestedActions: ["Book Mumbai Test Ride", `Back to ${props.bikeName} build`, "View dealer brief"],
@@ -576,6 +640,25 @@ function runDeterministicTurn(
   }
 }
 
+function secondaryComponentsFromAdkState(
+  st: Record<string, unknown>,
+  activeComponent: string | null,
+  catalogue: Catalogue,
+  nextRider: RiderContext,
+  nextState: GarageSessionState
+): AgentResponse["secondaryComponents"] {
+  const sec = st.secondaryComponent;
+  if (typeof sec !== "string" || sec === activeComponent) return undefined;
+  const parsed = ComponentNameSchema.safeParse(sec);
+  if (!parsed.success) return undefined;
+  return [
+    {
+      component: parsed.data,
+      props: hydrateSurfaceFromState(parsed.data, catalogue, nextRider, nextState),
+    },
+  ];
+}
+
 function withSecondaryWorkbench(
   output: GarageTurnOutput,
   input: GarageTurnInput,
@@ -587,7 +670,7 @@ function withSecondaryWorkbench(
   const wantsEmi =
     lower.includes("emi") ||
     lower.includes("finance") ||
-    /\b(12|24|36|48|60)\s*m\b/.test(lower);
+    /\b(6|12|24|36|48|60)\s*m\b/.test(lower);
   if (!wantsEmi) return output;
   return {
     ...output,
@@ -678,6 +761,8 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
         style: promptRider.style,
         riderName: promptRider.riderName,
         activeComponent: null,
+        turnTools: [],
+        secondaryComponent: null,
       });
 
       const promptPayload = JSON.stringify({
@@ -732,7 +817,7 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
         ...(typeof st.budgetOnRoadInr === "number" ? { budgetOnRoadInr: st.budgetOnRoadInr } : {}),
       };
 
-      const nextState: GarageSessionState = {
+      let nextState: GarageSessionState = {
         ...input.state,
         discoveryStep: 0,
         ...(typeof st.selectedBikeId === "string" ? { selectedBikeId: st.selectedBikeId } : {}),
@@ -748,6 +833,12 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
           : {}),
         ...(typeof st.selectedSlot === "string" ? { selectedSlot: st.selectedSlot } : {}),
         ...(typeof st.bookingReference === "string" ? { bookingReference: st.bookingReference } : {}),
+        ...(Array.isArray(st.rankedBikeIds)
+          ? { rankedBikeIds: st.rankedBikeIds as string[] }
+          : {}),
+        ...(typeof st.recommendedBikeId === "string"
+          ? { recommendedBikeId: st.recommendedBikeId }
+          : {}),
       };
 
       const parsedComp = ComponentNameSchema.safeParse(st.activeComponent);
@@ -758,6 +849,10 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
         : parsedComp.success
           ? parsedComp.data
           : null;
+      if (component === "ComparisonCard") {
+        nextState = syncActiveBuildToTopFit(catalogue, nextRider, nextState);
+      }
+
       const hydratedProps = component
         ? hydrateSurfaceFromState(component, catalogue, nextRider, nextState)
         : { stageKind: "off_script" };
@@ -808,7 +903,8 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
         displayComponent = "ComparisonCard";
       }
       if (displayComponent === "ComparisonCard") {
-        const rankedProps = buildComparisonProps(catalogue, nextRider);
+        nextState = syncActiveBuildToTopFit(catalogue, nextRider, nextState);
+        const rankedProps = buildComparisonProps(catalogue, nextRider, undefined, nextState);
         displayProps = rankedProps as unknown as Record<string, unknown>;
         const top = rankedProps.items[0];
         displayMessage = compactComparisonCopy(nextRider, top?.name ?? "this lineup", rankedProps.items[1]?.name);
@@ -820,6 +916,14 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
         );
       }
 
+      const adkSecondary = secondaryComponentsFromAdkState(
+        st,
+        displayComponent,
+        catalogue,
+        nextRider,
+        nextState
+      );
+
       const adkOutput: GarageTurnOutput = {
         response: {
           assistantMessage: displayMessage,
@@ -828,13 +932,21 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
           suggestedActions: competitorQuery
             ? ["View Mumbai Lineup", `Build ${activeBike.name}`, "Estimate EMI"]
             : suggestedActions,
+          ...(adkSecondary ? { secondaryComponents: adkSecondary } : {}),
         },
         nextState,
         nextRider,
         engine,
         activeAgent: competitorQuery ? "competitor_search_agent" : activeAgent,
       };
-      return withSecondaryWorkbench(adkOutput, input, catalogue);
+      const withDock = withSecondaryWorkbench(adkOutput, input, catalogue);
+      if (adkSecondary?.length) {
+        return {
+          ...withDock,
+          response: { ...withDock.response, secondaryComponents: adkSecondary },
+        };
+      }
+      return withDock;
     } catch (err) {
       console.warn("[The Garage] ADK multi-agent fallback to deterministic router:", err);
       if (competitorQuery) {

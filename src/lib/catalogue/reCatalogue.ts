@@ -10,6 +10,7 @@ import {
   computeOnRoadBreakdown,
   createColdRiderContext,
   createInitialSessionState,
+  syncActiveBuildToTopFit,
 } from "@/lib/catalogue/builders";
 import {
   Catalogue,
@@ -31,6 +32,7 @@ export {
   computeOnRoadBreakdown,
   createColdRiderContext,
   createInitialSessionState,
+  syncActiveBuildToTopFit,
 };
 
 // ─── Startup Validation ────────────────────────────────────────────────────────
@@ -77,11 +79,13 @@ function validateCatalogueIntegrity(catalogue: Catalogue, skinId: string): void 
   if (finance.minDownPaymentPct !== 0.1) {
     errors.push(`financeRules.minDownPaymentPct must be 0.1 (10%), got ${finance.minDownPaymentPct}`);
   }
-  if (finance.maxDownPaymentPct !== 0.6) {
-    errors.push(`financeRules.maxDownPaymentPct must be 0.6 (60%), got ${finance.maxDownPaymentPct}`);
+  if (finance.maxDownPaymentPct !== 0.85) {
+    errors.push(`financeRules.maxDownPaymentPct must be 0.85 (85%), got ${finance.maxDownPaymentPct}`);
   }
-  if (!finance.allowedTenuresMonths.every((t) => [12, 24, 36, 48, 60].includes(t))) {
-    errors.push(`financeRules.allowedTenuresMonths must be [12,24,36,48,60], got ${JSON.stringify(finance.allowedTenuresMonths)}`);
+  if (!finance.allowedTenuresMonths.every((t) => [6, 12, 24, 36, 48, 60].includes(t))) {
+    errors.push(
+      `financeRules.allowedTenuresMonths must be [6,12,24,36,48,60], got ${JSON.stringify(finance.allowedTenuresMonths)}`
+    );
   }
 
   // Bikes: at least 1, all must have variants with positive prices
@@ -250,7 +254,10 @@ export function hydrateComponentProps(
       const filterIds = Array.isArray(rawProps.bikeIds)
         ? rawProps.bikeIds.filter((id): id is string => typeof id === "string")
         : undefined;
-      return buildComparisonProps(catalogue, rider, filterIds) as unknown as Record<string, unknown>;
+      return buildComparisonProps(catalogue, rider, filterIds, nextState) as unknown as Record<
+        string,
+        unknown
+      >;
     }
     case "ConfigCard":
       return buildConfigProps(catalogue, rider, nextState) as unknown as Record<string, unknown>;

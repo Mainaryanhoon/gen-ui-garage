@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useCallback, useRef, useState } from "react";
+import { FormEvent, useCallback, useMemo, useRef, useState } from "react";
+import { computeOnRoadBreakdown } from "@/lib/catalogue/builders";
 import { Code2 } from "lucide-react";
 import { BrandMark } from "@/components/garage/BrandMark";
 import { GarageStage } from "@/components/garage/GarageStage";
@@ -66,9 +67,37 @@ export function SplitComparisonShell({
   const [promptTrigger, setPromptTrigger] = useState<{ id: string; text: string } | null>(null);
   const [mirroredMessage, setMirroredMessage] = useState<{ id: string; text: string } | null>(null);
   const [resetNonce, setResetNonce] = useState(0);
+  const [hasInteracted, setHasInteracted] = useState(false);
   const [promptInput, setPromptInput] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const seq = useRef(0);
+
+  const brochureShowcase = useMemo(() => {
+    const pickIds = ["himalayan-450", "classic-350", "guerrilla-450"];
+    return pickIds
+      .map((id) => catalogue.bikes.find((b) => b.id === id))
+      .filter((b): b is Catalogue["bikes"][number] => Boolean(b))
+      .map((bike) => {
+        const minVar = [...bike.variants].sort((a, b) => a.ex_showroom_inr - b.ex_showroom_inr)[0];
+        const onRoad = computeOnRoadBreakdown(
+          catalogue,
+          minVar.ex_showroom_inr,
+          0,
+          catalogue.city
+        );
+        return {
+          id: bike.id,
+          name: bike.name,
+          category: bike.category,
+          heroImageUrl: bike.hero_image_url,
+          startingOnRoadInr: onRoad.totalOnRoadInr,
+        };
+      });
+  }, [catalogue]);
+
+  const brochureHeroUrl =
+    catalogue.bikes.find((b) => b.id === "himalayan-450")?.hero_image_url ??
+    catalogue.bikes[0]?.hero_image_url;
 
   const handleMirror = useCallback((payload: { userText: string }) => {
     const text = payload.userText.trim();
@@ -89,6 +118,7 @@ export function SplitComparisonShell({
   function dispatchSharedPrompt(text: string) {
     const trimmed = text.trim();
     if (!trimmed) return;
+    setHasInteracted(true);
     setIsSubmitting(true);
     try {
       handleMirror({ userText: trimmed });
@@ -100,12 +130,14 @@ export function SplitComparisonShell({
   }
 
   function runStep(step: 1 | 2 | 3 | 4) {
+    setHasInteracted(true);
     seq.current += 1;
     setStepTrigger({ step, nonce: seq.current });
     handleMirror({ userText: STEP_PROMPTS[step] });
   }
 
   function resetDemo() {
+    setHasInteracted(false);
     setMirroredMessage(null);
     setStepTrigger(null);
     setPromptTrigger(null);
@@ -209,6 +241,8 @@ export function SplitComparisonShell({
             skinId={catalogue.skinId}
             mirroredMessage={mirroredMessage}
             resetNonce={resetNonce}
+            showcaseBikes={brochureShowcase}
+            heroBackdropUrl={brochureHeroUrl}
           />
         </div>
 
@@ -236,6 +270,7 @@ export function SplitComparisonShell({
               externalStepTrigger={stepTrigger}
               externalPromptTrigger={promptTrigger}
               onMirrorToLegacyChat={handleMirror}
+              onUserActivity={() => setHasInteracted(true)}
             />
           </div>
         </section>
@@ -244,7 +279,8 @@ export function SplitComparisonShell({
       <div className="shrink-0 border-t border-[#292929] bg-[#090909] px-3 py-2">
         <IntentDock
           variant="shell"
-          chips={SHARED_CHIPS.map((c) => c.label)}
+          chips={hasInteracted ? [] : SHARED_CHIPS.map((c) => c.label)}
+          chipsTestId="starter-preset-chips"
           promptInput={promptInput}
           placeholder="Type or speak once — drives both panels"
           isSending={isSubmitting}
