@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.env*
+_re_reference
+project (1).zip
+project (1)
+test-results
+playwright-report
+blob-report
+playwright/.cache
+repomix-output.xml
+graphify-out
+.agent
