@@ -71,6 +71,37 @@ try {
   );
   console.log('2. /api/garage Mumbai on-road ₹3L budget filtering + BTR sync verified');
 
+  // 2b. Cloud Run smoke — fresh session, no Priya persona
+  const smokeRes = await fetch(`${BASE_URL}/api/garage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: 'smoke-fresh-1',
+      action: 'prompt',
+      message: 'Suggest a bike under 3 lakh in Mumbai',
+    }),
+  });
+  const smoke = await smokeRes.json();
+  assert(smoke.response.component === 'ComparisonCard', `Smoke test expected ComparisonCard, got ${smoke.response.component}`);
+  const subtitle = String(smoke.response.props?.subtitle ?? '');
+  assert(!/Priya/i.test(subtitle), `Subtitle must not mention Priya: ${subtitle}`);
+  assert(!subtitle.includes("5'3\""), `Subtitle must not mention 5'3": ${subtitle}`);
+  const smokeTop = smoke.response.props.items[0];
+  assert(smokeTop?.withinBudget === true, `TOP FIT must be within budget, got ${smokeTop?.bikeId}`);
+  assert(smokeTop?.recommended === true, 'First row must be recommended TOP FIT');
+  assert(
+    smokeTop?.bikeId === 'classic-350' || smokeTop?.bikeId === 'scram-440',
+  `Under ₹3L smoke TOP FIT must be Classic 350 or Scram 440, got ${smokeTop?.bikeId}`
+  );
+  assert(
+    smokeTop?.bikeId !== 'himalayan-450',
+    'Himalayan 450 must not be TOP FIT under ₹3L smoke prompt'
+  );
+  const smokeMsg = String(smoke.response.assistantMessage ?? '');
+  assert(!smokeMsg.includes("5'3\""), `Assistant copy must not leak 5'3": ${smokeMsg.slice(0, 120)}`);
+  assert(!/Western Ghats/i.test(smokeMsg), `Assistant must not mention Western Ghats: ${smokeMsg.slice(0, 160)}`);
+  console.log('2b. Fresh-session smoke (no Priya, budget-first TOP FIT) verified');
+
   // 3. Verify Classic 350 build + "make it black" universal colour matching
   const classicRes = await fetch(`${BASE_URL}/api/garage`, {
     method: 'POST',

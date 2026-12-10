@@ -6,6 +6,7 @@ import {
   buildCalculatorProps,
   buildComparisonProps,
   buildConfigProps,
+  orderRankedBikeIdsBudgetFirst,
   rankBikesForRider,
   buildHandoffBriefProps,
   computeEmi,
@@ -78,10 +79,16 @@ export function createGarageTools(catalogue: Catalogue) {
         pillion: (readState(st, "pillion", "solo") as RiderContext["pillion"]) || "solo",
       };
       const ranking = rankBikesForRider(catalogue, riderForRank);
-      writeState(st, "rankedBikeIds", ranking.rankedBikeIds);
-      writeState(st, "recommendedBikeId", ranking.recommendedBikeId);
-      const recommendedBike = catalogue.bikes.find((b) => b.id === ranking.recommendedBikeId);
-      writeState(st, "recommendedBikeName", recommendedBike?.name ?? ranking.recommendedBikeId);
+      const rankedBikeIds = orderRankedBikeIdsBudgetFirst(
+        catalogue,
+        riderForRank,
+        ranking.rankedBikeIds
+      );
+      const recommendedBikeId = ranking.recommendedBikeId;
+      writeState(st, "rankedBikeIds", rankedBikeIds);
+      writeState(st, "recommendedBikeId", recommendedBikeId);
+      const recommendedBike = catalogue.bikes.find((b) => b.id === recommendedBikeId);
+      writeState(st, "recommendedBikeName", recommendedBike?.name ?? recommendedBikeId);
 
       const currentBikeId = String(readState(st, "selectedBikeId", ""));
       const currentLowest = currentBikeId
@@ -102,9 +109,9 @@ export function createGarageTools(catalogue: Catalogue) {
       if (
         !currentLowest ||
         !currentLowest.withinBudget ||
-        currentBikeId !== ranking.recommendedBikeId
+        currentBikeId !== recommendedBikeId
       ) {
-        const topModel = catalogue.bikes.find((b) => b.id === ranking.recommendedBikeId)!;
+        const topModel = catalogue.bikes.find((b) => b.id === recommendedBikeId)!;
         const topVar = [...topModel.variants].sort((a, b) => a.ex_showroom_inr - b.ex_showroom_inr)[0];
         const rec = buildAccessorySelectionForBike({
           bike: topModel,
@@ -122,7 +129,7 @@ export function createGarageTools(catalogue: Catalogue) {
       const turnTools = readState<string[]>(st, "turnTools", []);
       writeState(st, "turnTools", [...turnTools, "filter_bikes_by_intent"]);
 
-      const ranked = ranking.rankedBikeIds.map((bikeId, index) => {
+      const ranked = rankedBikeIds.map((bikeId, index) => {
         const bike = catalogue.bikes.find((b) => b.id === bikeId);
         if (!bike) return null;
         const minVar = [...bike.variants].sort((a, b) => a.ex_showroom_inr - b.ex_showroom_inr)[0];
@@ -150,9 +157,9 @@ export function createGarageTools(catalogue: Catalogue) {
       return {
         city: catalogue.city,
         budgetCapOnRoadInr: cap,
-        rankedBikeIds: ranking.rankedBikeIds,
-        recommendedBikeId: ranking.recommendedBikeId,
-        recommendedBikeName: recommendedBike?.name ?? ranking.recommendedBikeId,
+        rankedBikeIds,
+        recommendedBikeId,
+        recommendedBikeName: recommendedBike?.name ?? recommendedBikeId,
         leadWith: `Lead your reply with ${recommendedBike?.name} as TOP FIT. Do not recommend a different #1.`,
         bikes: ranked,
       };

@@ -4,6 +4,7 @@ import { runGarageTurn } from "@/lib/agent/garageAgent";
 import {
   createColdRiderContext,
   createInitialSessionState,
+  createNeutralInitialSessionState,
   getCatalogue,
   getTheme,
 } from "@/lib/catalogue/reCatalogue";
@@ -17,11 +18,33 @@ function hasExplicitHandoff(rawParams: Record<string, string | string[] | undefi
   });
 }
 
+function isPriyaPersonaHandoff(
+  rawParams: Record<string, string | string[] | undefined>
+): boolean {
+  const persona = rawParams.persona;
+  const val = Array.isArray(persona) ? persona[0] : persona;
+  return val?.toLowerCase() === "priya";
+}
+
 function parseArrivalRider(
   rawParams: Record<string, string | string[] | undefined>,
-  defaultPreset: ReturnType<typeof getCatalogue>["demoPreset"]
+  defaultPreset: ReturnType<typeof getCatalogue>["demoPreset"],
+  catalogue: ReturnType<typeof getCatalogue>
 ): RiderContext {
   const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+  if (isPriyaPersonaHandoff(rawParams)) {
+    return {
+      riderName: defaultPreset.riderName,
+      city: "Mumbai",
+      style: defaultPreset.style,
+      budgetOnRoadInr: defaultPreset.budgetOnRoadInr,
+      destination: defaultPreset.destination,
+      travelMonth: defaultPreset.travelMonth,
+      riderHeight: defaultPreset.riderHeight,
+      pillion: defaultPreset.pillion,
+    };
+  }
 
   const handoffRaw = first(rawParams.handoff);
   if (handoffRaw) {
@@ -37,15 +60,17 @@ function parseArrivalRider(
   const budgetStr = first(rawParams.budget);
   const parsedBudget = budgetStr ? Number.parseInt(budgetStr.replace(/[^\d]/g, ""), 10) : NaN;
 
+  const base = createColdRiderContext(catalogue);
   return {
-    riderName: first(rawParams.rider) || defaultPreset.riderName,
+    riderName: first(rawParams.rider) || base.riderName,
     city: "Mumbai",
-    style: first(rawParams.style) || defaultPreset.style,
-    budgetOnRoadInr: Number.isFinite(parsedBudget) && parsedBudget > 0 ? parsedBudget : defaultPreset.budgetOnRoadInr,
-    destination: first(rawParams.destination) || defaultPreset.destination,
-    travelMonth: first(rawParams.month) || defaultPreset.travelMonth,
-    riderHeight: first(rawParams.height) || defaultPreset.riderHeight,
-    pillion: first(rawParams.pillion) || defaultPreset.pillion,
+    style: first(rawParams.style) || base.style,
+    budgetOnRoadInr:
+      Number.isFinite(parsedBudget) && parsedBudget > 0 ? parsedBudget : base.budgetOnRoadInr,
+    destination: first(rawParams.destination) || base.destination,
+    travelMonth: first(rawParams.month) || base.travelMonth,
+    riderHeight: first(rawParams.height) || base.riderHeight,
+    pillion: first(rawParams.pillion) || base.pillion,
   };
 }
 
@@ -61,11 +86,14 @@ async function GarageLoader({
   const viewParam = Array.isArray(resolved.view) ? resolved.view[0] : resolved.view;
   const initialView = viewParam === "garage" ? "garage" : "split";
   const isHandoff = hasExplicitHandoff(resolved);
+  const isPriyaHandoff = isPriyaPersonaHandoff(resolved);
 
   const rider = isHandoff
-    ? parseArrivalRider(resolved, catalogue.demoPreset)
+    ? parseArrivalRider(resolved, catalogue.demoPreset, catalogue)
     : createColdRiderContext(catalogue);
-  const initialState = createInitialSessionState(catalogue, isHandoff ? 0 : 1);
+  const initialState = isPriyaHandoff
+    ? createInitialSessionState(catalogue, 0)
+    : createNeutralInitialSessionState(catalogue, isHandoff ? 0 : 1);
 
   const arrivalTurn = await runGarageTurn({
     sessionId: isHandoff ? "arrival-handoff" : "cold-arrival",

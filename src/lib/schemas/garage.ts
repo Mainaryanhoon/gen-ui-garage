@@ -179,14 +179,14 @@ export const ThemeSchema = z.object({
 export type ThemeConfig = z.infer<typeof ThemeSchema>;
 
 export const RiderContextSchema = z.object({
-  riderName: z.string().default("Priya"),
+  riderName: z.string().default("Rider"),
   city: z.string().default("Mumbai"),
-  style: z.string().default("adventure"),
-  budgetOnRoadInr: z.number().default(425000),
-  destination: z.string().default("Spiti Valley"),
-  travelMonth: z.string().default("June"),
-  riderHeight: z.string().default("5'3\""),
-  pillion: z.string().default("occasional"),
+  style: z.string().default("open"),
+  budgetOnRoadInr: z.number().default(450000),
+  destination: z.string().default("Mumbai & Beyond"),
+  travelMonth: z.string().default("Flexible"),
+  riderHeight: z.string().default("Standard"),
+  pillion: z.string().default("solo"),
 });
 
 export type RiderContext = z.infer<typeof RiderContextSchema>;

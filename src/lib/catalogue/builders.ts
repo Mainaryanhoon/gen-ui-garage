@@ -82,6 +82,29 @@ export function createColdRiderContext(catalogue: Catalogue): RiderContext {
   };
 }
 
+/** Cold / API sessions — no Priya Himalayan + Spiti accessory bundle. */
+export function createNeutralInitialSessionState(
+  catalogue: Catalogue,
+  discoveryStep = 0
+): GarageSessionState {
+  const bike =
+    catalogue.bikes.find((b) => b.id === "classic-350") ?? catalogue.bikes[0];
+  const minVar = [...bike.variants].sort((a, b) => a.ex_showroom_inr - b.ex_showroom_inr)[0];
+  return {
+    selectedBikeId: bike.id,
+    selectedVariantId: minVar.id,
+    selectedAccessoryIds: [],
+    downPaymentPct: catalogue.financeRules.defaultDownPaymentPct,
+    tenureMonths: catalogue.financeRules.defaultTenureMonths,
+    selectedDealerId: catalogue.dealers[0]?.id ?? null,
+    selectedDay: "Saturday",
+    selectedSlot: catalogue.dealers[0]?.slots.Saturday[0] ?? null,
+    bookingReference: null,
+    discoveryStep,
+  };
+}
+
+/** Priya `?persona=priya` hand-off — preset Himalayan build from catalogue. */
 export function createInitialSessionState(
   catalogue: Catalogue,
   discoveryStep = 0
@@ -195,7 +218,7 @@ export function rankBikesForRider(
     const lowest = [...bike.variants].sort((a, b) => a.ex_showroom_inr - b.ex_showroom_inr)[0];
     const onRoad = computeOnRoadBreakdown(catalogue, lowest.ex_showroom_inr, 0, rider.city);
     const withinBudget = onRoad.totalOnRoadInr <= rider.budgetOnRoadInr;
-    let score = withinBudget ? 40 : -25;
+    let score = withinBudget ? 40 : -1000;
     score -= onRoad.totalOnRoadInr / 100000;
 
     if (highAlt) {
@@ -224,12 +247,37 @@ export function rankBikesForRider(
       if (bike.id === "guerrilla-450") score += 40;
     }
 
-    return { bikeId: bike.id, score };
+    return { bikeId: bike.id, score, withinBudget };
   });
 
-  scored.sort((a, b) => b.score - a.score);
+  scored.sort((a, b) => {
+    if (a.withinBudget !== b.withinBudget) return a.withinBudget ? -1 : 1;
+    return b.score - a.score;
+  });
   const rankedBikeIds = scored.map((s) => s.bikeId);
-  return { rankedBikeIds, recommendedBikeId: rankedBikeIds[0] ?? catalogue.bikes[0].id };
+  const inBudget = scored.find((s) => s.withinBudget);
+  const recommendedBikeId =
+    inBudget?.bikeId ?? rankedBikeIds[0] ?? catalogue.bikes[0].id;
+  return { rankedBikeIds, recommendedBikeId };
+}
+
+/** Re-order ranked ids so every within-budget bike precedes over-budget bikes. */
+export function orderRankedBikeIdsBudgetFirst(
+  catalogue: Catalogue,
+  rider: RiderContext,
+  rankedBikeIds: string[]
+): string[] {
+  const cap = rider.budgetOnRoadInr;
+  const within = (bikeId: string) => {
+    const bike = catalogue.bikes.find((b) => b.id === bikeId);
+    if (!bike) return false;
+    const minVar = [...bike.variants].sort((a, b) => a.ex_showroom_inr - b.ex_showroom_inr)[0];
+    const onRoad = computeOnRoadBreakdown(catalogue, minVar.ex_showroom_inr, 0, rider.city);
+    return onRoad.totalOnRoadInr <= cap;
+  };
+  const inCap = rankedBikeIds.filter((id) => within(id));
+  const overCap = rankedBikeIds.filter((id) => !within(id));
+  return [...inCap, ...overCap];
 }
 
 /** Align BTR bar / header build with #1 ranked fit when current selection is missing, over budget, or not top. */
@@ -239,12 +287,14 @@ export function syncActiveBuildToTopFit(
   state: GarageSessionState
 ): GarageSessionState {
   const ranking = rankBikesForRider(catalogue, rider);
-  const rankedBikeIds =
+  const rankedBikeIds = orderRankedBikeIdsBudgetFirst(
+    catalogue,
+    rider,
     state.rankedBikeIds && state.rankedBikeIds.length > 0
       ? state.rankedBikeIds
-      : ranking.rankedBikeIds;
-  const recommendedBikeId =
-    state.recommendedBikeId ?? rankedBikeIds[0] ?? ranking.recommendedBikeId;
+      : ranking.rankedBikeIds
+  );
+  const recommendedBikeId = ranking.recommendedBikeId ?? rankedBikeIds[0] ?? ranking.recommendedBikeId;
 
   const topBike = catalogue.bikes.find((b) => b.id === recommendedBikeId);
   if (!topBike) {
@@ -400,12 +450,32 @@ export function buildComparisonProps(
       ? catalogue.bikes.filter((b) => filterBikeIds.includes(b.id))
       : catalogue.bikes;
 
-  const ranking =
+  const rankMeta = rankBikesForRider(catalogue, rider);
+  const rawRanking =
     sessionHint?.rankedBikeIds && sessionHint.rankedBikeIds.length > 0
       ? sessionHint.rankedBikeIds
-      : rankBikesForRider(catalogue, rider).rankedBikeIds;
-  const recommendedBikeId =
-    sessionHint?.recommendedBikeId ?? ranking[0] ?? targetBikes[0]?.id;
+      : rankMeta.rankedBikeIds;
+  const ranking = orderRankedBikeIdsBudgetFirst(catalogue, rider, rawRanking);
+  const lowestOnRoadInr = (bikeId: string) => {
+    const bike = catalogue.bikes.find((b) => b.id === bikeId);
+    if (!bike) return Infinity;
+    const minVar = [...bike.variants].sort((a, b) => a.ex_showroom_inr - b.ex_showroom_inr)[0];
+    return computeOnRoadBreakdown(catalogue, minVar.ex_showroom_inr, 0, rider.city).totalOnRoadInr;
+  };
+  const anyInBudget = catalogue.bikes.some(
+    (b) => lowestOnRoadInr(b.id) <= rider.budgetOnRoadInr
+  );
+  let recommendedBikeId = rankMeta.recommendedBikeId ?? ranking[0] ?? targetBikes[0]?.id;
+  if (sessionHint?.recommendedBikeId && ranking.includes(sessionHint.recommendedBikeId)) {
+    const hintInBudget = lowestOnRoadInr(sessionHint.recommendedBikeId) <= rider.budgetOnRoadInr;
+    if (!anyInBudget || hintInBudget) {
+      recommendedBikeId = sessionHint.recommendedBikeId;
+    }
+  }
+  if (anyInBudget && lowestOnRoadInr(recommendedBikeId) > rider.budgetOnRoadInr) {
+    recommendedBikeId =
+      ranking.find((id) => lowestOnRoadInr(id) <= rider.budgetOnRoadInr) ?? recommendedBikeId;
+  }
 
   const isSpitiOrAdv = isHighAltitudeTrip(rider);
   const isHighway = isCoastalOrHighwayTrip(rider);
@@ -455,8 +525,6 @@ export function buildComparisonProps(
       fitNotes.push("Compact pillion perch suited to shorter hops");
     }
 
-    const recommended = bike.id === recommendedBikeId;
-
     return {
       bikeId: bike.id,
       name: bike.name,
@@ -476,19 +544,24 @@ export function buildComparisonProps(
       minSeatHeightMm: bike.min_seat_height_mm,
       pillionComfortRating: bike.pillion_comfort_rating,
       fitNotes,
-      recommended,
+      recommended: false,
     };
   });
 
   items.sort((a, b) => {
+    if (a.withinBudget !== b.withinBudget) return a.withinBudget ? -1 : 1;
     const ai = ranking.indexOf(a.bikeId);
     const bi = ranking.indexOf(b.bikeId);
     const aRank = ai === -1 ? 99 : ai;
     const bRank = bi === -1 ? 99 : bi;
     if (aRank !== bRank) return aRank - bRank;
-    if (a.withinBudget !== b.withinBudget) return a.withinBudget ? -1 : 1;
     return a.startingOnRoadInr - b.startingOnRoadInr;
   });
+  const recIdx = items.findIndex((i) => i.bikeId === recommendedBikeId);
+  if (recIdx > 0) {
+    const [rec] = items.splice(recIdx, 1);
+    items.unshift(rec);
+  }
   items.forEach((item, idx) => {
     item.recommended = idx === 0;
   });
@@ -498,9 +571,20 @@ export function buildComparisonProps(
     isSpitiOrAdv || isHighway
       ? `${rider.destination} Lineup`
       : `${rider.city} Motorcycle Lineup`;
+  const detailParts: string[] = [];
+  if (rider.riderHeight && rider.riderHeight !== "Standard") {
+    detailParts.push(rider.riderHeight);
+  }
+  if (rider.pillion && rider.pillion !== "solo") {
+    detailParts.push(`${rider.pillion} pillion`);
+  }
+  if (rider.travelMonth && rider.travelMonth !== "Flexible") {
+    detailParts.push(rider.travelMonth);
+  }
+  const detailSuffix = detailParts.length ? ` (${detailParts.join(", ")})` : "";
   const subtitle = hasNamedRider
-    ? `Tailored for ${rider.riderName} · ${rider.city} on-road estimates (${rider.riderHeight}, ${rider.pillion} pillion, ${rider.travelMonth})`
-    : `${rider.city} on-road estimates · ${rider.destination} (${rider.travelMonth}, ${rider.riderHeight}, ${rider.pillion} pillion)`;
+    ? `Tailored for ${rider.riderName} · ${rider.city} on-road estimates${detailSuffix}`
+    : `${rider.city} on-road estimates · ${rider.destination}${detailSuffix}`;
 
   return {
     title,

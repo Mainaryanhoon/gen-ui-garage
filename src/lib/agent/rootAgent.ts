@@ -125,9 +125,16 @@ function compactComparisonCopy(
   topName: string,
   secondName?: string
 ): string {
-  const height = rider.riderHeight !== "Standard" ? rider.riderHeight : "your height";
+  const reach =
+    rider.riderHeight && rider.riderHeight !== "Standard"
+      ? `${rider.riderHeight} reach for `
+      : "";
+  const terrain =
+    rider.destination && rider.destination !== "Mumbai & Beyond"
+      ? rider.destination
+      : "Mumbai riding";
   const second = secondName ? ` ${secondName} is next if you want an alternative.` : "";
-  return `${topName} is TOP FIT for ${height} ${rider.destination} under ₹${rider.budgetOnRoadInr.toLocaleString("en-IN")} on-road Mumbai.${second}`;
+  return `${topName} is TOP FIT for ${reach}${terrain} under ₹${rider.budgetOnRoadInr.toLocaleString("en-IN")} on-road in Mumbai.${second}`;
 }
 
 function isShowroomMatchmakingQuery(message: string): boolean {
@@ -225,7 +232,11 @@ function parseRiderUpdatesFromText(
   } else if (lower.includes("weekend")) {
     nextRider.destination = "Mumbai & Beyond weekend rides";
     detectedFields.push("destination");
-  } else if (lower.includes("ghats") || lower.includes("lonavala") || lower.includes("mumbai")) {
+  } else if (
+    lower.includes("western ghat") ||
+    lower.includes("lonavala") ||
+    (lower.includes("ghat") && !lower.includes("under"))
+  ) {
     nextRider.destination = "Mumbai & Western Ghats";
     detectedFields.push("destination");
   }

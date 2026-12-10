@@ -10,6 +10,7 @@ import {
   computeOnRoadBreakdown,
   createColdRiderContext,
   createInitialSessionState,
+  createNeutralInitialSessionState,
   syncActiveBuildToTopFit,
 } from "@/lib/catalogue/builders";
 import {
@@ -32,6 +33,7 @@ export {
   computeOnRoadBreakdown,
   createColdRiderContext,
   createInitialSessionState,
+  createNeutralInitialSessionState,
   syncActiveBuildToTopFit,
 };
 

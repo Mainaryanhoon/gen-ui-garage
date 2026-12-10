@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { runGarageTurn } from "@/lib/agent/garageAgent";
-import { createInitialSessionState, getCatalogue } from "@/lib/catalogue/reCatalogue";
+import {
+  createColdRiderContext,
+  createNeutralInitialSessionState,
+  getCatalogue,
+} from "@/lib/catalogue/reCatalogue";
 import { GarageSessionStateSchema, RiderContextSchema } from "@/lib/schemas/garage";
 
 const ConversationTurnSchema = z.object({
@@ -43,17 +47,10 @@ export async function POST(request: Request) {
     }
 
     const catalogue = getCatalogue(parsed.data.skinId);
-    const rider = parsed.data.rider ?? {
-      riderName: catalogue.demoPreset.riderName,
-      city: catalogue.demoPreset.city,
-      style: catalogue.demoPreset.style,
-      budgetOnRoadInr: catalogue.demoPreset.budgetOnRoadInr,
-      destination: catalogue.demoPreset.destination,
-      travelMonth: catalogue.demoPreset.travelMonth,
-      riderHeight: catalogue.demoPreset.riderHeight,
-      pillion: catalogue.demoPreset.pillion,
-    };
-    const state = parsed.data.state ?? createInitialSessionState(catalogue);
+    const rider = parsed.data.rider
+      ? { ...createColdRiderContext(catalogue), ...parsed.data.rider, city: catalogue.city }
+      : createColdRiderContext(catalogue);
+    const state = parsed.data.state ?? createNeutralInitialSessionState(catalogue);
 
     const result = await runGarageTurn({
       sessionId: parsed.data.sessionId,
