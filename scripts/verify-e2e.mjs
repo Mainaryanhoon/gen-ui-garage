@@ -56,7 +56,10 @@ try {
   assert(!coldText.toLowerCase().includes('priya'), 'Cold load must NOT force Priya persona');
   assert(!/\b(adk|zod|gemini|vertex|a2ui|next\.js)\b/i.test(coldText), 'Main screen must not leak framework/vendor names');
   assert(/Built For How You Ride/i.test(coldText), 'Cold load must show conversational welcome');
-  assert(/A chatbot on today's website/i.test(coldText), 'Split view must show the left brochure chatbot title');
+  assert(
+    (await page.getByRole('region', { name: /A chatbot on today's website/i }).count()) > 0,
+    'Split view must show the left brochure chatbot pane'
+  );
   assert(/The Garage, 2030/i.test(coldText), 'Split view must show The Garage, 2030 on the right');
   assert(/RIDE FURTHER/i.test(coldText), 'Left brochure homepage must stay visible');
 
@@ -184,7 +187,7 @@ try {
   await waitVisible(page, '#comparison-heading');
 
   await page.getByRole('button', { name: /2027 vs 2030/i }).click();
-  const leftVisible = await page.getByRole('heading', { name: /A chatbot on today's website/i }).isVisible();
+  const leftVisible = await page.getByRole('region', { name: /A chatbot on today's website/i }).isVisible();
   assert(leftVisible, 'Split 50/50 must show the left chatbot again');
   await waitVisible(page, '#comparison-heading');
   console.log('6. Shared prompt bar, 6ft weekend rider, ASK click, Full Garage toggle verified');

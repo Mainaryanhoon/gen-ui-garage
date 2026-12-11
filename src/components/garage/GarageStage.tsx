@@ -788,33 +788,27 @@ export function GarageStage({
         {!(isDiscovery && fullGarage) && (
           <div
             aria-live="polite"
-            className="sticky top-0 z-20 -mx-3 border-b border-white/10 bg-[#0a0a0c]/95 px-4 py-2.5 backdrop-blur-md sm:-mx-5 sm:px-5"
+            className={`space-y-1 ${fullGarage && !isDiscovery ? "shrink-0" : ""}`}
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-amber-300/90">
-                  {memory.canGoBack && (
-                    <button
-                      type="button"
-                      data-testid="garage-back-btn"
-                      onClick={handleGoBack}
-                      className="inline-flex items-center gap-1 rounded border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-neutral-200 transition hover:border-amber-400/50 hover:text-amber-200 cursor-pointer"
-                    >
-                      ← Back{memory.previousLabel ? ` · ${memory.previousLabel}` : ""}
-                    </button>
-                  )}
-                  <span className="truncate">
-                    {editorialEyebrow || `${rider.city} Showroom`}
-                  </span>
-                </div>
-                <div className="mt-1">
-                  <ShowroomCopy
-                    text={agentResponse.assistantMessage}
-                    compact={surfaceCompact || (fullGarage && !isDiscovery)}
-                  />
-                </div>
-              </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {memory.canGoBack && (
+                <button
+                  type="button"
+                  data-testid="garage-back-btn"
+                  onClick={handleGoBack}
+                  className="inline-flex items-center gap-1 rounded border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-medium text-neutral-200 transition hover:border-amber-400/50 hover:text-amber-200 cursor-pointer"
+                >
+                  ← Back{memory.previousLabel ? ` · ${memory.previousLabel}` : ""}
+                </button>
+              )}
+              <p className="re-eyebrow text-[#c2aa67]">
+                {editorialEyebrow || `${rider.city} Showroom`}
+              </p>
             </div>
+            <ShowroomCopy
+              text={agentResponse.assistantMessage}
+              compact={surfaceCompact || (fullGarage && !isDiscovery)}
+            />
           </div>
         )}
 

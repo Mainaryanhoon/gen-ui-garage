@@ -164,15 +164,6 @@ export function StaticBrochureChatbot({
       aria-label="A chatbot on today's website"
       className="flex h-full min-h-0 flex-col overflow-hidden border border-[#262626] bg-[#141414] shadow-2xl"
     >
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#262626] bg-[#1a1a1a] px-4 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-neutral-400" />
-          <h2 className="font-display text-base uppercase tracking-wider text-neutral-100">
-            2027 · today&apos;s website
-          </h2>
-        </div>
-      </div>
-
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#0b0b0b]">
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
           <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
