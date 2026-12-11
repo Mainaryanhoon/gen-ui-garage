@@ -346,6 +346,174 @@ try {
   );
   console.log('14. /api/garage strips invented timeSlot without user time verified');
 
+  const lockSid = 'api-test-bike-lock-classic';
+  const recRes = await fetch(`${BASE_URL}/api/garage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: lockSid,
+      message:
+        'im a 6 feet guy who is planning to buy a bike which looks very cool and perfect for weekend rides what will you suggest',
+      action: 'prompt',
+    }),
+  });
+  const recJson = await recRes.json();
+  const classicPick = await fetch(`${BASE_URL}/api/garage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: lockSid,
+      message: 'I think for my use case classic works',
+      action: 'prompt',
+      state: recJson.nextState,
+      rider: recJson.nextRider,
+    }),
+  });
+  const classicJson = await classicPick.json();
+  assert(
+    classicJson.nextState.selectedBikeId === 'classic-350',
+    `classic mention must lock classic-350, got ${classicJson.nextState.selectedBikeId}`
+  );
+  assert(classicJson.nextState.bikeLockedByUser === true, 'classic mention must set bikeLockedByUser');
+
+  const lockEmi = await fetch(`${BASE_URL}/api/garage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: lockSid,
+      message: 'what would the monthly EMI be for 12 months',
+      action: 'prompt',
+      state: classicJson.nextState,
+      rider: classicJson.nextRider,
+      clientMemory: {
+        firstUserPrompt: recJson.response?.assistantMessage ?? 'weekend rides',
+        turnSummaries: ['Compare Models', 'Classic 350 · Config'],
+        authoritativeState: {
+          firstUserPrompt: 'weekend rides',
+          selectedBikeId: 'classic-350',
+          bikeLockedByUser: true,
+          selectedVariantId: classicJson.nextState.selectedVariantId,
+          selectedAccessoryIds: classicJson.nextState.selectedAccessoryIds ?? [],
+          city: 'Mumbai',
+          downPaymentInr: classicJson.nextState.downPaymentInr ?? null,
+          tenureMonths: 12,
+        },
+      },
+    }),
+  });
+  const lockEmiJson = await lockEmi.json();
+  assert(
+    lockEmiJson.nextState.selectedBikeId === 'classic-350',
+    `EMI after classic lock must stay classic-350, got ${lockEmiJson.nextState.selectedBikeId}`
+  );
+  assert(
+    lockEmiJson.response.props?.bikeId === 'classic-350' ||
+      /classic/i.test(String(lockEmiJson.response.props?.bikeName ?? '')),
+    'EMI card must render Classic 350, not Guerrilla'
+  );
+
+  const lockBook = await fetch(`${BASE_URL}/api/garage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: lockSid,
+      message: 'book a test ride this saturday in powai',
+      action: 'prompt',
+      state: lockEmiJson.nextState,
+      rider: lockEmiJson.nextRider,
+      clientMemory: {
+        firstUserPrompt: 'weekend rides',
+        turnSummaries: ['EMI Plan'],
+        authoritativeState: {
+          selectedBikeId: 'classic-350',
+          bikeLockedByUser: true,
+          selectedVariantId: lockEmiJson.nextState.selectedVariantId,
+          selectedAccessoryIds: lockEmiJson.nextState.selectedAccessoryIds ?? [],
+          city: 'Mumbai',
+          downPaymentInr: lockEmiJson.nextState.downPaymentInr ?? null,
+          tenureMonths: lockEmiJson.nextState.tenureMonths,
+        },
+      },
+    }),
+  });
+  const lockBookJson = await lockBook.json();
+  assert(
+    lockBookJson.nextState.selectedBikeId === 'classic-350',
+    `booking after classic lock must stay classic-350, got ${lockBookJson.nextState.selectedBikeId}`
+  );
+  assert(
+    lockBookJson.nextState.selectedBikeId !== 'guerrilla-450',
+    'locked classic must never revert to guerrilla-450'
+  );
+  console.log('15. /api/garage Guerrilla recommend → Classic lock survives EMI + booking');
+
+  const coldSid = `api-test-cold-start-${Date.now()}`;
+  const coldMem = await fetch(`${BASE_URL}/api/garage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: coldSid,
+      message: 'estimate emi for 12 months',
+      action: 'prompt',
+      clientMemory: {
+        firstUserPrompt: 'I think for my use case classic works',
+        turnSummaries: ['Classic 350 · Config', 'EMI Plan'],
+        authoritativeState: {
+          firstUserPrompt: 'I think for my use case classic works',
+          selectedBikeId: 'classic-350',
+          bikeLockedByUser: true,
+          selectedVariantId: 'stealth-black',
+          selectedAccessoryIds: [],
+          city: 'Mumbai',
+          downPaymentInr: 200000,
+          tenureMonths: 12,
+        },
+      },
+    }),
+  });
+  const coldJson = await coldMem.json();
+  assert(
+    coldJson.nextState.selectedBikeId === 'classic-350',
+    `cold-start clientMemory must keep classic-350, got ${coldJson.nextState.selectedBikeId}`
+  );
+  assert(
+    coldJson.nextState.downPaymentInr === 200000,
+    `cold-start clientMemory must keep downPaymentInr 200000, got ${coldJson.nextState.downPaymentInr}`
+  );
+  console.log('16. /api/garage clientMemory survives new sessionId (Cloud Run cold-start)');
+
+  const resetRes = await fetch(`${BASE_URL}/api/garage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: lockSid,
+      message: '',
+      action: 'reset',
+      state: lockBookJson.nextState,
+    }),
+  });
+  const resetJson = await resetRes.json();
+  assert(resetJson.nextState.bikeLockedByUser !== true, 'reset must clear bikeLockedByUser');
+  assert(
+    resetJson.response.props?.stageKind === 'discovery' || resetJson.response.component === null,
+    'reset must return arrival/discovery'
+  );
+  const afterReset = await fetch(`${BASE_URL}/api/garage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: lockSid,
+      message: 'estimate emi',
+      action: 'prompt',
+    }),
+  });
+  const afterResetJson = await afterReset.json();
+  assert(
+    afterResetJson.nextState.bikeLockedByUser !== true,
+    'reset memory must not keep prior classic lock on a follow-up EMI'
+  );
+  console.log('17. /api/garage action reset clears session memory');
+
   console.log('\nALL API VERIFICATIONS PASSED!');
 } catch (err) {
   console.error(err);

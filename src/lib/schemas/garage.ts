@@ -207,6 +207,9 @@ export const GarageSessionStateSchema = z.object({
   /** Filled by filter_bikes_by_intent / deterministic compare — drives TOP FIT badge order */
   rankedBikeIds: z.array(z.string()).optional(),
   recommendedBikeId: z.string().optional(),
+  /** Once the rider names or clicks a bike, later LLM turns cannot silently revert it. */
+  bikeLockedByUser: z.boolean().optional().default(false),
+  firstUserPrompt: z.string().nullable().optional().default(null),
 });
 
 export type GarageSessionState = z.infer<typeof GarageSessionStateSchema>;

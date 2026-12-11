@@ -326,7 +326,8 @@ try {
   await page.waitForSelector("#booking-heading", { timeout: 20000 });
   const satBtn = page.getByRole("button", { name: /Saturday/i });
   if (await satBtn.count()) await satBtn.first().click();
-  await page.getByRole("button", { name: /Confirm Slot & Brief/i }).click();
+  await page.getByTestId("booking-slot-pills").getByRole("button", { name: /10:00 AM/i }).click();
+  await page.getByRole("button", { name: /Confirm Test Ride Slot/i }).click();
   await page.waitForSelector("#handoff-heading", { timeout: 20000 });
   ok("Priya funnel → HandoffBrief");
 

@@ -109,10 +109,12 @@ export function createGarageTools(catalogue: Catalogue) {
           })()
         : null;
 
+      const bikeLocked = Boolean(readState(st, "bikeLockedByUser", false));
       if (
-        !currentLowest ||
-        !currentLowest.withinBudget ||
-        currentBikeId !== recommendedBikeId
+        !bikeLocked &&
+        (!currentLowest ||
+          !currentLowest.withinBudget ||
+          currentBikeId !== recommendedBikeId)
       ) {
         const topModel = catalogue.bikes.find((b) => b.id === recommendedBikeId)!;
         const topVar = [...topModel.variants].sort((a, b) => a.ex_showroom_inr - b.ex_showroom_inr)[0];
@@ -193,7 +195,9 @@ export function createGarageTools(catalogue: Catalogue) {
     execute: (args, toolContext) => {
       const st = toolContext?.state;
       const prevBikeId = String(readState(st, "selectedBikeId", "himalayan-450"));
-      const targetBikeId = args.bikeId ?? prevBikeId;
+      const bikeLocked = Boolean(readState(st, "bikeLockedByUser", false));
+      const targetBikeId =
+        bikeLocked && args.bikeId && args.bikeId !== prevBikeId ? prevBikeId : args.bikeId ?? prevBikeId;
       const bike = catalogue.bikes.find((b) => b.id === targetBikeId) ?? catalogue.bikes[0];
 
       const currentVarId =
@@ -324,8 +328,10 @@ export function createGarageTools(catalogue: Catalogue) {
           ? Math.min(60, Math.max(6, Math.round(args.tenureMonths)))
           : Number(readState(st, "tenureMonths", catalogue.financeRules.defaultTenureMonths));
 
+      const lockedEmi = Boolean(readState(st, "bikeLockedByUser", false));
+      const sessionBikeId = String(readState(st, "selectedBikeId", catalogue.bikes[0].id));
       const activeBikeId = String(
-        args.bikeId ?? readState(st, "selectedBikeId", catalogue.bikes[0].id)
+        lockedEmi ? sessionBikeId : args.bikeId ?? sessionBikeId
       );
       const bike = catalogue.bikes.find((b) => b.id === activeBikeId) ?? catalogue.bikes[0];
       const variantId = String(readState(st, "selectedVariantId", bike.variants[0].id));

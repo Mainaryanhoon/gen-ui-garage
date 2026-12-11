@@ -203,7 +203,7 @@ try {
   assert(/rent|tour|showroom|catalogue|outside/i.test(off), "Off-script rental reply");
   await page.getByRole("button", { name: /Full Garage/i }).click();
   await page.waitForTimeout(200);
-  await page.getByRole("button", { name: /Present vs Future/i }).click();
+  await page.getByRole("button", { name: /2027 vs 2030/i }).click();
   await page.reload({ waitUntil: "networkidle" });
   console.log("✓ 10. Off-script + view toggle + reload");
 

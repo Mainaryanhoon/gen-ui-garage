@@ -132,7 +132,8 @@ try {
   await page.getByRole('button', { name: /Book Mumbai Test Ride/i }).first().click();
   await waitVisible(page, '#booking-heading');
   await page.getByRole('button', { name: /Dealer B – Bandra/i }).click();
-  await page.getByRole('button', { name: /Confirm Slot & Brief/i }).click();
+  await page.getByTestId('booking-slot-pills').getByRole('button', { name: /10:00 AM/i }).click();
+  await page.getByRole('button', { name: /Confirm Test Ride Slot/i }).click();
   await waitVisible(page, '#handoff-heading');
   console.log('4. Priya Spiti full funnel (Compare -> Build -> EMI -> Bandra Slot -> HandoffBrief) verified');
 
@@ -182,7 +183,7 @@ try {
   assert(leftHidden, 'Full Garage must hide the left chatbot panel');
   await waitVisible(page, '#comparison-heading');
 
-  await page.getByRole('button', { name: /Present vs Future/i }).click();
+  await page.getByRole('button', { name: /2027 vs 2030/i }).click();
   const leftVisible = await page.getByRole('heading', { name: /A chatbot on today's website/i }).isVisible();
   assert(leftVisible, 'Split 50/50 must show the left chatbot again');
   await waitVisible(page, '#comparison-heading');

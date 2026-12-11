@@ -39,6 +39,9 @@ import {
   saveGarageSnapshot,
 } from "@/lib/garage/sessionStorage";
 import { safeUuid } from "@/lib/garage/safeId";
+import { useGarageMemory } from "@/hooks/useGarageMemory";
+import type { AuthoritativeSessionState } from "@/lib/garage/clientMemory";
+import { snapshotLabelForStage } from "@/lib/garage/stageGuards";
 import { buildAccessorySelectionForBike } from "@/lib/garage/smartRecommendations";
 import {
   AgentResponse,
@@ -130,8 +133,44 @@ export function GarageStage({
   const lastResetNonce = useRef(resetNonce);
   const sessionStateRef = useRef(sessionState);
   const pendingExtPrompt = useRef<string | null>(null);
-  const adkSessionSuffix = useRef(safeUuid());
-  sessionStateRef.current = sessionState;
+  const [clientSessionNonce, setClientSessionNonce] = useState(() => safeUuid());
+  const restoringFromBack = useRef(false);
+  const lastPromptRef = useRef<string | undefined>(undefined);
+
+  const memory = useGarageMemory(`${sessionKey}_${clientSessionNonce}`);
+
+  useEffect(() => {
+    sessionStateRef.current = sessionState;
+  }, [sessionState]);
+
+  function toAuthoritativeState(
+    nextState: GarageSessionState,
+    nextRider: RiderContext
+  ): AuthoritativeSessionState {
+    return {
+      firstUserPrompt: nextState.firstUserPrompt ?? null,
+      selectedBikeId: nextState.selectedBikeId,
+      bikeLockedByUser: Boolean(nextState.bikeLockedByUser),
+      selectedVariantId: nextState.selectedVariantId,
+      selectedAccessoryIds: nextState.selectedAccessoryIds,
+      city: nextRider.city,
+      downPaymentInr: nextState.downPaymentInr ?? null,
+      tenureMonths: nextState.tenureMonths,
+      riderProfile: {
+        riderName: nextRider.riderName,
+        destination: nextRider.destination,
+        travelMonth: nextRider.travelMonth,
+        riderHeight: nextRider.riderHeight,
+        pillion: nextRider.pillion,
+        budgetOnRoadInr: nextRider.budgetOnRoadInr,
+      },
+      booking: {
+        selectedDealerId: nextState.selectedDealerId,
+        selectedDay: nextState.selectedDay,
+        selectedSlot: nextState.selectedSlot,
+      },
+    };
+  }
 
   useEffect(() => {
     onBusyChange?.(isSending);
@@ -151,7 +190,7 @@ export function GarageStage({
         setAgentResponse(saved.agentResponse);
         if (saved.engineUsed) setEngineUsed(saved.engineUsed);
         if (saved.activeAgent) setActiveAgent(saved.activeAgent);
-        if (saved.adkSessionSuffix) adkSessionSuffix.current = saved.adkSessionSuffix;
+        if (saved.adkSessionSuffix) setClientSessionNonce(saved.adkSessionSuffix);
       }
       setHydratedStorage(true);
     });
@@ -166,9 +205,9 @@ export function GarageStage({
       agentResponse,
       engineUsed,
       activeAgent,
-      adkSessionSuffix: adkSessionSuffix.current,
+      adkSessionSuffix: clientSessionNonce,
     });
-  }, [activeAgent, agentResponse, engineUsed, hydratedStorage, rider, sessionKey, sessionState]);
+  }, [activeAgent, agentResponse, clientSessionNonce, engineUsed, hydratedStorage, rider, sessionKey, sessionState]);
 
   useEffect(() => {
     onStageSurfaceChange?.({
@@ -210,17 +249,24 @@ export function GarageStage({
     }) => {
       setIsSending(true);
       try {
+        const liveState = payload.nextState;
+        const liveRider = payload.nextRider ?? rider;
         const res = await fetch("/api/garage", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            sessionId: `${sessionKey}_${adkSessionSuffix.current}`,
+            sessionId: `${sessionKey}_${clientSessionNonce}`,
             skinId: catalogue.skinId,
             message: payload.message,
             action: payload.action,
             targetComponent: payload.targetComponent,
-            rider: payload.nextRider ?? rider,
-            state: payload.nextState,
+            rider: liveRider,
+            state: liveState,
+            clientMemory: memory.clientMemory ?? {
+              firstUserPrompt: liveState.firstUserPrompt ?? null,
+              turnSummaries: memory.turnSummaries,
+              authoritativeState: toAuthoritativeState(liveState, liveRider),
+            },
           }),
         });
         if (!res.ok) return;
@@ -236,11 +282,30 @@ export function GarageStage({
         if (json.nextRider) setRider(json.nextRider);
         if (json.engine) setEngineUsed(json.engine);
         if (json.activeAgent) setActiveAgent(json.activeAgent);
+        if (!restoringFromBack.current && json.response) {
+          const resp = json.response as AgentResponse;
+          const nextSt = (json.nextState ?? liveState) as GarageSessionState;
+          const nextRd = (json.nextRider ?? liveRider) as RiderContext;
+          const bike = catalogue.bikes.find((b) => b.id === nextSt.selectedBikeId);
+          memory.pushSnapshot({
+            label: snapshotLabelForStage(
+              resp.component,
+              bike?.name,
+              typeof resp.props?.stageKind === "string" ? resp.props.stageKind : undefined
+            ),
+            userPrompt: lastPromptRef.current,
+            assistantMessage: resp.assistantMessage,
+            component: resp.component ?? "DiscoveryCard",
+            props: resp.props,
+            authoritativeState: toAuthoritativeState(nextSt, nextRd),
+          });
+        }
+        restoringFromBack.current = false;
       } finally {
         setIsSending(false);
       }
     },
-    [catalogue.skinId, rider, sessionKey]
+    [catalogue.bikes, catalogue.skinId, clientSessionNonce, memory, rider, sessionKey]
   );
 
   // Instant client-side data-model bindings for sliders, colourways, accessories, and slots
@@ -313,6 +378,7 @@ export function GarageStage({
     if (!trimmed) return;
     onUserActivity?.();
     setPromptInput("");
+    lastPromptRef.current = trimmed;
     if (mirror) onMirrorToLegacyChat?.({ userText: trimmed });
     void syncWithServer({
       message: trimmed,
@@ -329,6 +395,7 @@ export function GarageStage({
   function handleChipClick(chip: string) {
     if (isSending) return;
     onUserActivity?.();
+    lastPromptRef.current = chip;
     onMirrorToLegacyChat?.({ userText: chip });
     void syncWithServer({
       message: chip,
@@ -378,24 +445,93 @@ export function GarageStage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydratedStorage]);
 
-  useEffect(() => {
-    if (!resetNonce || resetNonce === lastResetNonce.current) return;
-    lastResetNonce.current = resetNonce;
-    queueMicrotask(() => {
-      handleReset();
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resetNonce]);
-
-  function handleReset() {
+  const handleReset = useCallback(() => {
+    const previousSessionId = `${sessionKey}_${clientSessionNonce}`;
+    const nextNonce = safeUuid();
     clearGarageSnapshot(sessionKey);
-    adkSessionSuffix.current = safeUuid();
+    setClientSessionNonce(nextNonce);
+    memory.clearMemory(`${sessionKey}_${nextNonce}`);
     setRider(initialRider);
     setSessionState(initialState);
     setAgentResponse(initialResponse);
     setEngineUsed("grounded-deterministic");
     setActiveAgent("garage_root_orchestrator");
     setPromptInput("");
+    lastPromptRef.current = undefined;
+    void fetch("/api/garage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sessionId: previousSessionId,
+        skinId: catalogue.skinId,
+        message: "",
+        action: "reset",
+        rider: initialRider,
+        state: initialState,
+      }),
+    }).catch(() => undefined);
+  }, [
+    catalogue.skinId,
+    clientSessionNonce,
+    initialResponse,
+    initialRider,
+    initialState,
+    memory,
+    sessionKey,
+  ]);
+
+  useEffect(() => {
+    if (!resetNonce || resetNonce === lastResetNonce.current) return;
+    lastResetNonce.current = resetNonce;
+    queueMicrotask(() => {
+      handleReset();
+    });
+  }, [handleReset, resetNonce]);
+
+  function handleGoBack() {
+    const target = memory.goBack();
+    if (!target) return;
+    restoringFromBack.current = true;
+    const restored: GarageSessionState = {
+      ...sessionState,
+      selectedBikeId: target.authoritativeState.selectedBikeId || sessionState.selectedBikeId,
+      selectedVariantId:
+        target.authoritativeState.selectedVariantId || sessionState.selectedVariantId,
+      selectedAccessoryIds: target.authoritativeState.selectedAccessoryIds,
+      bikeLockedByUser: target.authoritativeState.bikeLockedByUser,
+      downPaymentInr: target.authoritativeState.downPaymentInr,
+      tenureMonths: target.authoritativeState.tenureMonths,
+      firstUserPrompt: target.authoritativeState.firstUserPrompt,
+      selectedDealerId: target.authoritativeState.booking?.selectedDealerId ?? sessionState.selectedDealerId,
+      selectedDay:
+        target.authoritativeState.booking?.selectedDay === "Sunday" ? "Sunday" : "Saturday",
+      selectedSlot: target.authoritativeState.booking?.selectedSlot ?? null,
+    };
+    setSessionState(restored);
+    const restoredComponent =
+      target.component === "DiscoveryCard" || target.component === "null"
+        ? null
+        : (target.component as ComponentName);
+    setAgentResponse({
+      assistantMessage: target.assistantMessage,
+      component: restoredComponent,
+      props: target.props,
+      suggestedActions: agentResponse.suggestedActions,
+    });
+    const map = {
+      ComparisonCard: "ComparisonCard",
+      ConfigCard: "ConfigCard",
+      CalculatorCard: "CalculatorCard",
+      BookingCard: "BookingCard",
+      HandoffBrief: "HandoffBrief",
+    } as const;
+    const targetComp = restoredComponent && restoredComponent in map ? restoredComponent : "ComparisonCard";
+    void syncWithServer({
+      message: `Restore stage ${target.label}`,
+      action: "stage_transition",
+      targetComponent: targetComp,
+      nextState: restored,
+    });
   }
 
   function handleRiderContextChange(nextRider: RiderContext) {
@@ -421,6 +557,7 @@ export function GarageStage({
       selectedBikeId: bike.id,
       selectedVariantId: bike.variants[0].id,
       selectedAccessoryIds: [],
+      bikeLockedByUser: true,
     };
     setSessionState(nextState);
     handleTransition("ConfigCard", nextState);
@@ -651,15 +788,33 @@ export function GarageStage({
         {!(isDiscovery && fullGarage) && (
           <div
             aria-live="polite"
-            className={`space-y-1 ${fullGarage && !isDiscovery ? "shrink-0" : ""}`}
+            className="sticky top-0 z-20 -mx-3 border-b border-white/10 bg-[#0a0a0c]/95 px-4 py-2.5 backdrop-blur-md sm:-mx-5 sm:px-5"
           >
-            <p className="re-eyebrow text-[#c2aa67]">
-              {editorialEyebrow || `${rider.city} Showroom`}
-            </p>
-            <ShowroomCopy
-              text={agentResponse.assistantMessage}
-              compact={surfaceCompact || (fullGarage && !isDiscovery)}
-            />
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-amber-300/90">
+                  {memory.canGoBack && (
+                    <button
+                      type="button"
+                      data-testid="garage-back-btn"
+                      onClick={handleGoBack}
+                      className="inline-flex items-center gap-1 rounded border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-neutral-200 transition hover:border-amber-400/50 hover:text-amber-200 cursor-pointer"
+                    >
+                      ← Back{memory.previousLabel ? ` · ${memory.previousLabel}` : ""}
+                    </button>
+                  )}
+                  <span className="truncate">
+                    {editorialEyebrow || `${rider.city} Showroom`}
+                  </span>
+                </div>
+                <div className="mt-1">
+                  <ShowroomCopy
+                    text={agentResponse.assistantMessage}
+                    compact={surfaceCompact || (fullGarage && !isDiscovery)}
+                  />
+                </div>
+              </div>
+            </div>
           </div>
         )}
 
@@ -690,6 +845,7 @@ export function GarageStage({
                 selectedBikeId: bike.id,
                 selectedVariantId: bike.variants[0].id,
                 selectedAccessoryIds: rec.smartSelectedIds,
+                bikeLockedByUser: true,
               };
               onMirrorToLegacyChat?.({
                 userText: "Can I configure this bike with accessories?",
@@ -703,6 +859,7 @@ export function GarageStage({
                 discoveryStep: 0,
                 selectedBikeId: bike.id,
                 selectedVariantId: bike.variants[0].id,
+                bikeLockedByUser: true,
               };
               onMirrorToLegacyChat?.({
                 userText: "Book a test ride this Saturday in Mumbai",

@@ -1,6 +1,8 @@
 import {
   buildBookingProps,
   buildCalculatorProps,
+  buildConfigProps,
+  buildHandoffBriefProps,
 } from "@/lib/catalogue/builders";
 import {
   AgentResponse,
@@ -98,9 +100,21 @@ export function applyGarageStageGuards(input: {
   state: GarageSessionState;
   response: AgentResponse;
   turnTools?: string[];
+  explicitActionBikeId?: string | null;
+  priorLockedBikeId?: string | null;
 }): { response: AgentResponse; state: GarageSessionState } {
   let { response, state } = input;
   const turnTools = input.turnTools ?? [];
+
+  const resolved = resolveAuthoritativeBikeId({
+    userMessage: input.message,
+    explicitActionBikeId: input.explicitActionBikeId,
+    lockedBikeId:
+      input.priorLockedBikeId ??
+      (state.bikeLockedByUser ? state.selectedBikeId : null),
+    llmBikeId: state.selectedBikeId,
+  });
+  state = applyResolvedBikeToState(input.catalogue, state, resolved);
 
   if (shouldForceCalculatorStage(input.message, turnTools, { action: input.action })) {
     const calcProps = buildCalculatorProps(input.catalogue, input.rider, state);
@@ -144,7 +158,158 @@ export function applyGarageStageGuards(input: {
     };
   }
 
+  if (response.component === "ConfigCard") {
+    response = {
+      ...response,
+      props: buildConfigProps(input.catalogue, input.rider, state) as unknown as Record<
+        string,
+        unknown
+      >,
+    };
+  } else if (response.component === "CalculatorCard") {
+    response = {
+      ...response,
+      props: buildCalculatorProps(input.catalogue, input.rider, state) as unknown as Record<
+        string,
+        unknown
+      >,
+    };
+  } else if (response.component === "BookingCard" && response.props?.status !== "awaiting_slot") {
+    response = {
+      ...response,
+      props: buildBookingProps(input.catalogue, input.rider, state) as unknown as Record<
+        string,
+        unknown
+      >,
+    };
+  } else if (response.component === "HandoffBrief") {
+    response = {
+      ...response,
+      props: buildHandoffBriefProps(input.catalogue, input.rider, state) as unknown as Record<
+        string,
+        unknown
+      >,
+    };
+  }
+
   return { response, state };
+}
+
+const BIKE_MENTION_PATTERNS: Array<{ bikeId: string; re: RegExp }> = [
+  { bikeId: "classic-350", re: /\bclassic(\s*350)?\b/i },
+  { bikeId: "himalayan-450", re: /\bhimalayan(\s*450)?\b/i },
+  { bikeId: "guerrilla-450", re: /\bguerr?illa(\s*450)?\b/i },
+  { bikeId: "scram-440", re: /\bscram(\s*440)?\b/i },
+  { bikeId: "bear-650", re: /\bbear(\s*650)?\b/i },
+];
+
+export function detectExplicitBikeMention(message: string): string | null {
+  for (const { bikeId, re } of BIKE_MENTION_PATTERNS) {
+    if (re.test(message)) return bikeId;
+  }
+  return null;
+}
+
+export function resolveAuthoritativeBikeId(params: {
+  userMessage: string;
+  explicitActionBikeId?: string | null;
+  lockedBikeId?: string | null;
+  llmBikeId?: string | null;
+}): { bikeId: string | null; switched: boolean; lockedByUser: boolean } {
+  const mentioned = detectExplicitBikeMention(params.userMessage);
+  const chosen = params.explicitActionBikeId || mentioned;
+
+  if (chosen) {
+    return {
+      bikeId: chosen,
+      switched: Boolean(params.lockedBikeId && params.lockedBikeId !== chosen),
+      lockedByUser: true,
+    };
+  }
+
+  if (params.lockedBikeId) {
+    return {
+      bikeId: params.lockedBikeId,
+      switched: false,
+      lockedByUser: true,
+    };
+  }
+
+  return { bikeId: params.llmBikeId ?? null, switched: false, lockedByUser: false };
+}
+
+export function applyResolvedBikeToState(
+  catalogue: Catalogue,
+  state: GarageSessionState,
+  resolved: { bikeId: string | null; switched: boolean; lockedByUser: boolean }
+): GarageSessionState {
+  if (!resolved.bikeId) {
+    return { ...state, bikeLockedByUser: resolved.lockedByUser || state.bikeLockedByUser };
+  }
+  const bike = catalogue.bikes.find((b) => b.id === resolved.bikeId);
+  if (!bike) {
+    return { ...state, bikeLockedByUser: resolved.lockedByUser || state.bikeLockedByUser };
+  }
+
+  const variantStillValid =
+    !resolved.switched && bike.variants.some((v) => v.id === state.selectedVariantId);
+
+  const accessories = resolved.switched
+    ? []
+    : state.selectedAccessoryIds.filter((id) =>
+        catalogue.accessories.some(
+          (a) => a.id === id && a.compatible_bike_ids.includes(bike.id)
+        )
+      );
+
+  return {
+    ...state,
+    selectedBikeId: bike.id,
+    selectedVariantId: variantStillValid ? state.selectedVariantId : bike.variants[0].id,
+    selectedAccessoryIds: accessories,
+    bikeLockedByUser: resolved.lockedByUser || state.bikeLockedByUser,
+  };
+}
+
+export function snapshotLabelForStage(
+  component: ComponentName | null | string,
+  bikeName?: string,
+  stageKind?: string
+): string {
+  if (component === "DiscoveryCard" || (component === null && stageKind === "discovery")) {
+    return "Arrival";
+  }
+  if (component === "ComparisonCard" || (component === null && stageKind !== "off_script")) {
+    return "Compare Models";
+  }
+  if (component === "ConfigCard") return bikeName ? `${bikeName} · Config` : "Config";
+  if (component === "CalculatorCard") return "EMI Plan";
+  if (component === "BookingCard") return "Book the Ride";
+  if (component === "HandoffBrief") return "VIP Pass";
+  return "Garage";
+}
+
+export function formatActiveSessionMemoryBlock(params: {
+  firstUserPrompt: string | null;
+  state: GarageSessionState;
+  rider: RiderContext;
+  bikeName?: string;
+  turnSummaries?: string[];
+}): string {
+  const lock = params.state.bikeLockedByUser
+    ? `LOCKED BIKE: ${params.state.selectedBikeId}${params.bikeName ? ` (${params.bikeName})` : ""} — do not pass a different bikeId unless the user names another catalogue motorcycle.`
+    : `Selected bike (unlocked): ${params.state.selectedBikeId}`;
+  const summaries = params.turnSummaries?.length
+    ? `Recent stages: ${params.turnSummaries.join(" → ")}`
+    : "";
+  return `[ACTIVE SESSION MEMORY]
+First ask: ${params.firstUserPrompt ?? "(none yet)"}
+${lock}
+Variant: ${params.state.selectedVariantId}
+Accessories: ${params.state.selectedAccessoryIds.join(", ") || "none"}
+City: ${params.rider.city}
+EMI: downPaymentInr=${params.state.downPaymentInr ?? "pct"} tenure=${params.state.tenureMonths}m
+${summaries}`.trim();
 }
 
 export function journeyStepFromComponent(

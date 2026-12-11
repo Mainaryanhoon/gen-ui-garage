@@ -13,6 +13,7 @@ import {
   buildComparisonProps,
   buildConfigProps,
   buildHandoffBriefProps,
+  createNeutralInitialSessionState,
   getCatalogue,
   syncActiveBuildToTopFit,
 } from "@/lib/catalogue/reCatalogue";
@@ -25,7 +26,20 @@ import {
   buildAccessorySelectionForBike,
   matchVariantForColorQuery,
 } from "@/lib/garage/smartRecommendations";
-import { applyGarageStageGuards, shouldForceCalculatorStage } from "@/lib/garage/stageGuards";
+import {
+  applyGarageStageGuards,
+  applyResolvedBikeToState,
+  formatActiveSessionMemoryBlock,
+  resolveAuthoritativeBikeId,
+  shouldForceCalculatorStage,
+} from "@/lib/garage/stageGuards";
+import type { ClientMemoryPayload } from "@/lib/garage/clientMemory";
+import {
+  clearServerSessionMemory,
+  overlayClientMemoryOnState,
+  readServerSessionMemory,
+  writeServerSessionMemory,
+} from "@/lib/garage/serverSessionMemory";
 import {
   AgentResponse,
   Catalogue,
@@ -38,11 +52,12 @@ import {
 export interface GarageTurnInput {
   sessionId: string;
   message: string;
-  action?: "cold_arrival" | "arrival" | "prompt" | "stage_transition";
+  action?: "cold_arrival" | "arrival" | "prompt" | "stage_transition" | "reset";
   targetComponent?: ComponentName;
   rider: RiderContext;
   state: GarageSessionState;
   skinId?: string;
+  clientMemory?: ClientMemoryPayload | null;
 }
 
 export interface GarageTurnOutput {
@@ -708,6 +723,12 @@ function withStageGuards(
     state: output.nextState,
     response: output.response,
     turnTools,
+    priorLockedBikeId: input.state.bikeLockedByUser ? input.state.selectedBikeId : null,
+  });
+  writeServerSessionMemory(input.sessionId, {
+    firstUserPrompt: applied.state.firstUserPrompt ?? null,
+    state: applied.state,
+    rider: output.nextRider,
   });
   return {
     ...output,
@@ -737,8 +758,60 @@ function parseExplicitBookingSlot(lower: string): string | null {
   return null;
 }
 
-export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnOutput> {
+function hydrateTurnInput(input: GarageTurnInput): GarageTurnInput {
+  const cached = readServerSessionMemory(input.sessionId);
+  let state = input.state;
+  let rider = input.rider;
+  if (cached && (!input.state.bikeLockedByUser || !input.state.firstUserPrompt)) {
+    state = {
+      ...cached.state,
+      ...input.state,
+      bikeLockedByUser: input.state.bikeLockedByUser || cached.state.bikeLockedByUser,
+      firstUserPrompt: input.state.firstUserPrompt ?? cached.state.firstUserPrompt,
+      selectedBikeId: input.state.bikeLockedByUser
+        ? input.state.selectedBikeId
+        : cached.state.bikeLockedByUser
+          ? cached.state.selectedBikeId
+          : input.state.selectedBikeId,
+    };
+    rider = { ...cached.rider, ...input.rider };
+  }
+  const overlaid = overlayClientMemoryOnState(state, rider, input.clientMemory);
+  const firstFromClient = input.clientMemory?.firstUserPrompt ?? input.clientMemory?.authoritativeState?.firstUserPrompt;
+  let firstUserPrompt = overlaid.state.firstUserPrompt ?? firstFromClient ?? null;
+  if (!firstUserPrompt && input.action === "prompt" && input.message.trim()) {
+    firstUserPrompt = input.message.trim();
+  }
+  const lock = resolveAuthoritativeBikeId({
+    userMessage: input.message,
+    lockedBikeId: overlaid.state.bikeLockedByUser ? overlaid.state.selectedBikeId : null,
+    llmBikeId: overlaid.state.selectedBikeId,
+  });
   const catalogue = getCatalogue(input.skinId ?? "re");
+  const pinned = applyResolvedBikeToState(catalogue, overlaid.state, lock);
+  return {
+    ...input,
+    rider: overlaid.rider,
+    state: { ...pinned, firstUserPrompt },
+  };
+}
+
+export async function runGarageTurn(rawInput: GarageTurnInput): Promise<GarageTurnOutput> {
+  const catalogue = getCatalogue(rawInput.skinId ?? "re");
+
+  if (rawInput.action === "reset") {
+    clearServerSessionMemory(rawInput.sessionId);
+    const nextState = createNeutralInitialSessionState(catalogue, 1);
+    return {
+      response: buildColdWelcomeResponse(),
+      nextState,
+      nextRider: rawInput.rider,
+      engine: "grounded-deterministic",
+      activeAgent: "garage_root_orchestrator",
+    };
+  }
+
+  const input = hydrateTurnInput(rawInput);
 
   // 1. Instant deterministic paths for cold arrival, Priya hand-off, and direct UI widget clicks
   if (
@@ -797,16 +870,29 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
       const userId = input.rider.riderName.toLowerCase() || "rider";
       const adkSessionId = `${input.sessionId || "mumbai-garage"}_${userId}`;
 
+      const memoryBike =
+        catalogue.bikes.find((b) => b.id === input.state.selectedBikeId) ?? catalogue.bikes[0];
+      const sessionMemoryBlock = formatActiveSessionMemoryBlock({
+        firstUserPrompt: input.state.firstUserPrompt ?? null,
+        state: input.state,
+        rider: promptRider,
+        bikeName: memoryBike.name,
+        turnSummaries: input.clientMemory?.turnSummaries,
+      });
+
       await ensureAdkSession(runner, userId, adkSessionId, {
         selectedBikeId: input.state.selectedBikeId,
         selectedVariantId: input.state.selectedVariantId,
         selectedAccessoryIds: input.state.selectedAccessoryIds,
         downPaymentPct: input.state.downPaymentPct,
+        downPaymentInr: input.state.downPaymentInr ?? null,
         tenureMonths: input.state.tenureMonths,
         selectedDealerId: input.state.selectedDealerId,
         selectedDay: input.state.selectedDay,
         selectedSlot: input.state.selectedSlot,
         bookingReference: input.state.bookingReference,
+        bikeLockedByUser: Boolean(input.state.bikeLockedByUser),
+        firstUserPrompt: input.state.firstUserPrompt ?? null,
         budgetOnRoadInr: promptRider.budgetOnRoadInr,
         city: promptRider.city,
         destination: promptRider.destination,
@@ -822,12 +908,15 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
 
       const promptPayload = JSON.stringify({
         userMessage: input.message,
+        sessionMemory: sessionMemoryBlock,
         rider: promptRider,
         currentBuild: {
           bikeId: input.state.selectedBikeId,
+          bikeLockedByUser: Boolean(input.state.bikeLockedByUser),
           variantId: input.state.selectedVariantId,
           accessoryIds: input.state.selectedAccessoryIds,
           downPaymentPct: input.state.downPaymentPct,
+          downPaymentInr: input.state.downPaymentInr ?? null,
           tenureMonths: input.state.tenureMonths,
           dealerId: input.state.selectedDealerId,
           day: input.state.selectedDay,
@@ -897,6 +986,8 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
         ...(typeof st.recommendedBikeId === "string"
           ? { recommendedBikeId: st.recommendedBikeId }
           : {}),
+        bikeLockedByUser: Boolean(input.state.bikeLockedByUser),
+        firstUserPrompt: input.state.firstUserPrompt ?? null,
       };
 
       const parsedComp = ComponentNameSchema.safeParse(st.activeComponent);

@@ -228,7 +228,7 @@ export function SplitComparisonShell({
                 split ? "bg-[#c2aa67] text-[#111111]" : "bg-[#171717] text-[#aaa9a5]"
               }`}
             >
-              Present vs Future
+              2027 vs 2030
             </button>
             <button
               type="button"

@@ -107,6 +107,8 @@ export function createNeutralInitialSessionState(
     selectedSlot: catalogue.dealers[0]?.slots.Saturday[0] ?? null,
     bookingReference: null,
     discoveryStep,
+    bikeLockedByUser: false,
+    firstUserPrompt: null,
   };
 }
 
@@ -127,6 +129,8 @@ export function createInitialSessionState(
     selectedSlot: catalogue.dealers[0]?.slots.Saturday[0] ?? null,
     bookingReference: null,
     discoveryStep,
+    bikeLockedByUser: false,
+    firstUserPrompt: null,
   };
 }
 
@@ -329,6 +333,10 @@ export function syncActiveBuildToTopFit(
     !currentEntry ||
     !currentEntry.withinBudget ||
     state.selectedBikeId !== recommendedBikeId;
+
+  if (state.bikeLockedByUser) {
+    return { ...state, rankedBikeIds, recommendedBikeId };
+  }
 
   if (!shouldSync) {
     return { ...state, rankedBikeIds, recommendedBikeId };

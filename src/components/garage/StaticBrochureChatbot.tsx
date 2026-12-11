@@ -168,7 +168,7 @@ export function StaticBrochureChatbot({
         <div className="flex items-center gap-2">
           <span className="h-2 w-2 rounded-full bg-neutral-400" />
           <h2 className="font-display text-base uppercase tracking-wider text-neutral-100">
-            Present · today&apos;s website
+            2027 · today&apos;s website
           </h2>
         </div>
       </div>

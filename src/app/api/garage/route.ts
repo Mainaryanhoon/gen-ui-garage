@@ -6,6 +6,7 @@ import {
   createNeutralInitialSessionState,
   getCatalogue,
 } from "@/lib/catalogue/reCatalogue";
+import { ClientMemorySchema } from "@/lib/garage/clientMemory";
 import { GarageSessionStateSchema, RiderContextSchema } from "@/lib/schemas/garage";
 
 const ConversationTurnSchema = z.object({
@@ -17,7 +18,9 @@ const RequestBodySchema = z.object({
   sessionId: z.string().default("demo-session"),
   skinId: z.string().default("re"),
   message: z.string().default(""),
-  action: z.enum(["cold_arrival", "arrival", "prompt", "stage_transition"]).default("prompt"),
+  action: z
+    .enum(["cold_arrival", "arrival", "prompt", "stage_transition", "reset"])
+    .default("prompt"),
   targetComponent: z
     .enum(["ComparisonCard", "ConfigCard", "CalculatorCard", "BookingCard", "HandoffBrief"])
     .optional(),
@@ -25,6 +28,7 @@ const RequestBodySchema = z.object({
   state: GarageSessionStateSchema.optional(),
   /** Recent conversation turns (newest last). Capped to last 6 server-side. */
   history: z.array(ConversationTurnSchema).optional(),
+  clientMemory: ClientMemorySchema.optional(),
 });
 
 export async function POST(request: Request) {
@@ -60,6 +64,7 @@ export async function POST(request: Request) {
       targetComponent: parsed.data.targetComponent,
       rider,
       state,
+      clientMemory: parsed.data.clientMemory,
     });
 
     return NextResponse.json(result);
