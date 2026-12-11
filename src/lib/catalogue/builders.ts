@@ -1,3 +1,8 @@
+import {
+  formatPillionLabel,
+  formatStyleLabel,
+  formatTitleCase,
+} from "@/lib/formatTitleCase";
 import { buildAccessorySelectionForBike } from "@/lib/garage/smartRecommendations";
 import {
   BookingCardProps,
@@ -95,6 +100,7 @@ export function createNeutralInitialSessionState(
     selectedVariantId: minVar.id,
     selectedAccessoryIds: [],
     downPaymentPct: catalogue.financeRules.defaultDownPaymentPct,
+    downPaymentInr: null,
     tenureMonths: catalogue.financeRules.defaultTenureMonths,
     selectedDealerId: catalogue.dealers[0]?.id ?? null,
     selectedDay: "Saturday",
@@ -114,6 +120,7 @@ export function createInitialSessionState(
     selectedVariantId: catalogue.demoPreset.defaultVariantId,
     selectedAccessoryIds: [...catalogue.demoPreset.defaultAccessoryIds],
     downPaymentPct: catalogue.financeRules.defaultDownPaymentPct,
+    downPaymentInr: null,
     tenureMonths: catalogue.financeRules.defaultTenureMonths,
     selectedDealerId: catalogue.dealers[0]?.id ?? null,
     selectedDay: "Saturday",
@@ -121,6 +128,10 @@ export function createInitialSessionState(
     bookingReference: null,
     discoveryStep,
   };
+}
+
+export function riderHeightAtOrBelow55(height: string): boolean {
+  return height === "5'3\"" || height === "5'4\"" || height === "5'5\"";
 }
 
 export function isHighAltitudeTrip(rider: RiderContext): boolean {
@@ -363,6 +374,61 @@ export function computeOnRoadBreakdown(
   };
 }
 
+export function computeEmiBreakdown(params: {
+  onRoadInr: number;
+  downPaymentInr?: number;
+  downPaymentPercent?: number;
+  tenureMonths: number;
+  aprPercent?: number;
+  maxDownPaymentPct?: number;
+}) {
+  const apr = params.aprPercent ?? 9.5;
+  const maxDpFrac = params.maxDownPaymentPct ?? 0.85;
+  const rawDown =
+    typeof params.downPaymentInr === "number" && params.downPaymentInr > 0
+      ? params.downPaymentInr
+      : Math.round(
+          (params.onRoadInr * (params.downPaymentPercent ?? 20)) / 100
+        );
+
+  const clampedDown = Math.min(
+    Math.max(rawDown, Math.round(params.onRoadInr * 0.1)),
+    Math.round(params.onRoadInr * maxDpFrac)
+  );
+  const effectivePercent =
+    params.onRoadInr > 0
+      ? Number(((clampedDown / params.onRoadInr) * 100).toFixed(1))
+      : 0;
+  const principalInr = Math.max(0, params.onRoadInr - clampedDown);
+  const monthlyRate = apr / 12 / 100;
+  const n = Math.min(60, Math.max(6, Math.round(params.tenureMonths)));
+  const monthlyEmiInr =
+    principalInr === 0
+      ? 0
+      : monthlyRate === 0
+        ? Math.round(principalInr / n)
+        : Math.round(
+            (principalInr * monthlyRate * Math.pow(1 + monthlyRate, n)) /
+              (Math.pow(1 + monthlyRate, n) - 1)
+          );
+  const totalPayableInr = monthlyEmiInr * n;
+  const totalInterestInr = Math.max(0, totalPayableInr - principalInr);
+
+  return {
+    onRoadInr: params.onRoadInr,
+    downPaymentInr: clampedDown,
+    downPaymentPct: effectivePercent / 100,
+    downPaymentPercent: effectivePercent,
+    principalInr,
+    loanPrincipalInr: principalInr,
+    tenureMonths: n,
+    aprPercent: apr,
+    monthlyEmiInr,
+    totalInterestInr,
+    totalPayableInr,
+  };
+}
+
 export function computeEmi(
   totalOnRoadInr: number,
   downPaymentPct: number,
@@ -370,30 +436,21 @@ export function computeEmi(
   aprPct: number,
   maxDownPaymentPct = 0.85
 ) {
-  const clampedPct = Math.min(Math.max(downPaymentPct, 0.1), maxDownPaymentPct);
-  const months = Math.min(60, Math.max(6, Math.round(tenureMonths)));
-  const downPaymentInr = Math.round(totalOnRoadInr * clampedPct);
-  const loanPrincipalInr = Math.max(0, totalOnRoadInr - downPaymentInr);
-  const monthlyRate = aprPct / 12 / 100;
-  let monthlyEmiInr = 0;
-  if (loanPrincipalInr === 0) {
-    monthlyEmiInr = 0;
-  } else if (monthlyRate === 0) {
-    monthlyEmiInr = Math.round(loanPrincipalInr / months);
-  } else {
-    const factor = Math.pow(1 + monthlyRate, months);
-    monthlyEmiInr = Math.round((loanPrincipalInr * monthlyRate * factor) / (factor - 1));
-  }
-  const totalPayableInr = monthlyEmiInr * months;
-  const totalInterestInr = Math.max(0, totalPayableInr - loanPrincipalInr);
+  const breakdown = computeEmiBreakdown({
+    onRoadInr: totalOnRoadInr,
+    downPaymentPercent: downPaymentPct * 100,
+    tenureMonths,
+    aprPercent: aprPct,
+    maxDownPaymentPct,
+  });
   return {
-    downPaymentPct: clampedPct,
-    downPaymentInr,
-    loanPrincipalInr,
-    tenureMonths: months,
-    monthlyEmiInr,
-    totalInterestInr,
-    totalPayableInr,
+    downPaymentPct: breakdown.downPaymentPct,
+    downPaymentInr: breakdown.downPaymentInr,
+    loanPrincipalInr: breakdown.loanPrincipalInr,
+    tenureMonths: breakdown.tenureMonths,
+    monthlyEmiInr: breakdown.monthlyEmiInr,
+    totalInterestInr: breakdown.totalInterestInr,
+    totalPayableInr: breakdown.totalPayableInr,
   };
 }
 
@@ -422,12 +479,17 @@ export function buildAllBikeEmiOptions(
   return catalogue.bikes.map((b) => {
     const minVar = [...b.variants].sort((a, b) => a.ex_showroom_inr - b.ex_showroom_inr)[0];
     const onRoad = computeOnRoadBreakdown(catalogue, minVar.ex_showroom_inr, 0, catalogue.city);
-    let dpPct = opts.downPaymentPct ?? catalogue.financeRules.defaultDownPaymentPct;
-    if (typeof opts.downPaymentInr === "number" && onRoad.totalOnRoadInr > 0) {
-      const cappedInr = Math.min(opts.downPaymentInr, Math.round(onRoad.totalOnRoadInr * maxDp));
-      dpPct = Math.min(maxDp, Math.max(0.1, cappedInr / onRoad.totalOnRoadInr));
-    }
-    const emi = computeEmi(onRoad.totalOnRoadInr, dpPct, tenure, apr, maxDp);
+    const dpPct = opts.downPaymentPct ?? catalogue.financeRules.defaultDownPaymentPct;
+    const emi =
+      typeof opts.downPaymentInr === "number"
+        ? computeEmiBreakdown({
+            onRoadInr: onRoad.totalOnRoadInr,
+            downPaymentInr: opts.downPaymentInr,
+            tenureMonths: tenure,
+            aprPercent: apr,
+            maxDownPaymentPct: maxDp,
+          })
+        : computeEmi(onRoad.totalOnRoadInr, dpPct, tenure, apr, maxDp);
     return {
       bikeId: b.id,
       bikeName: b.name,
@@ -567,16 +629,20 @@ export function buildComparisonProps(
   });
 
   const hasNamedRider = rider.riderName && rider.riderName !== "Rider";
+  const weekendStyle =
+    isWeekendOrHighwayTrip(rider) || rider.style === "roadster" || rider.style === "open";
   const title =
-    isSpitiOrAdv || isHighway
-      ? `${rider.destination} Lineup`
-      : `${rider.city} Motorcycle Lineup`;
+    isSpitiOrAdv && rider.destination !== "Open riding"
+      ? `${formatTitleCase(rider.destination)} Lineup`
+      : weekendStyle && rider.destination === "Open riding"
+        ? `${formatStyleLabel(rider.style === "open" ? "roadster" : rider.style)} Lineup`
+        : `${rider.city} Motorcycle Lineup`;
   const detailParts: string[] = [];
   if (rider.riderHeight && rider.riderHeight !== "Standard") {
     detailParts.push(rider.riderHeight);
   }
   if (rider.pillion && rider.pillion !== "solo") {
-    detailParts.push(`${rider.pillion} pillion`);
+    detailParts.push(formatPillionLabel(rider.pillion));
   }
   if (rider.travelMonth && rider.travelMonth !== "Flexible") {
     detailParts.push(rider.travelMonth);
@@ -652,13 +718,15 @@ export function buildCalculatorProps(
   state: GarageSessionState
 ): CalculatorCardProps {
   const cfg = buildConfigProps(catalogue, rider, state);
-  const finance = computeEmi(
-    cfg.breakdown.totalOnRoadInr,
-    state.downPaymentPct,
-    state.tenureMonths,
-    catalogue.financeRules.defaultInterestRateApr,
-    catalogue.financeRules.maxDownPaymentPct
-  );
+  const finance = computeEmiBreakdown({
+    onRoadInr: cfg.breakdown.totalOnRoadInr,
+    downPaymentInr: state.downPaymentInr ?? undefined,
+    downPaymentPercent:
+      state.downPaymentInr == null ? state.downPaymentPct * 100 : undefined,
+    tenureMonths: state.tenureMonths,
+    aprPercent: catalogue.financeRules.defaultInterestRateApr,
+    maxDownPaymentPct: catalogue.financeRules.maxDownPaymentPct,
+  });
 
   return {
     bikeId: cfg.bike.id,
@@ -692,13 +760,16 @@ export function buildBookingProps(
   const selectedSlot =
     state.selectedSlot && daySlots.includes(state.selectedSlot)
       ? state.selectedSlot
-      : daySlots[0] ?? null;
+      : null;
 
   const hasLowSeat = cfg.selectedAccessoryIds.some((id) => id.includes("low"));
-  const dynamicPrep =
-    cfg.bike.id === "himalayan-450" && hasLowSeat
-      ? `Fit 805mm Low Ride Seat (SKU 1990376) on the ${cfg.selectedVariant.name} test unit; set rear preload for ${rider.pillion} pillion check.`
-      : cfg.bike.dealer_prep_note;
+  const shortRider = riderHeightAtOrBelow55(rider.riderHeight);
+  const showLowSeatPrep =
+    (hasLowSeat || shortRider) &&
+    cfg.bike.min_seat_height_mm < cfg.bike.std_seat_height_mm;
+  const dynamicPrep = showLowSeatPrep
+    ? `Fit ${cfg.bike.min_seat_height_mm}mm Low Ride Seat (SKU 1990376) on the ${cfg.selectedVariant.name} test unit; set rear preload for ${formatPillionLabel(rider.pillion)} check.`
+    : `Stage ${cfg.bike.name} (${cfg.selectedVariant.name}) with ${rider.city} on-road quote (${formatInr(cfg.breakdown.totalOnRoadInr)}); verify pillion grab-rail & accessory fit list before the slot.`;
 
   return {
     city: rider.city,
@@ -720,13 +791,15 @@ export function buildHandoffBriefProps(
   state: GarageSessionState
 ): HandoffBriefProps {
   const cfg = buildConfigProps(catalogue, rider, state);
-  const finance = computeEmi(
-    cfg.breakdown.totalOnRoadInr,
-    state.downPaymentPct,
-    state.tenureMonths,
-    catalogue.financeRules.defaultInterestRateApr,
-    catalogue.financeRules.maxDownPaymentPct
-  );
+  const finance = computeEmiBreakdown({
+    onRoadInr: cfg.breakdown.totalOnRoadInr,
+    downPaymentInr: state.downPaymentInr ?? undefined,
+    downPaymentPercent:
+      state.downPaymentInr == null ? state.downPaymentPct * 100 : undefined,
+    tenureMonths: state.tenureMonths,
+    aprPercent: catalogue.financeRules.defaultInterestRateApr,
+    maxDownPaymentPct: catalogue.financeRules.maxDownPaymentPct,
+  });
   const dealer =
     catalogue.dealers.find((d) => d.id === state.selectedDealerId) ?? catalogue.dealers[0];
   const daySlots = dealer.slots[state.selectedDay] ?? [];
@@ -740,10 +813,14 @@ export function buildHandoffBriefProps(
   );
   const hasLowSeat = selectedAccessories.some((a) => a.id.includes("low"));
 
+  const shortRider = riderHeightAtOrBelow55(rider.riderHeight);
+  const showLowSeatPrep =
+    (hasLowSeat || shortRider) &&
+    cfg.bike.min_seat_height_mm < cfg.bike.std_seat_height_mm;
   const checklist: string[] = [
-    hasLowSeat && cfg.bike.min_seat_height_mm < cfg.bike.std_seat_height_mm
+    showLowSeatPrep
       ? `Fit ${cfg.bike.min_seat_height_mm}mm Low Ride Seat (SKU 1990376) before rider arrival for ${rider.riderHeight} standover reach.`
-      : cfg.bike.dealer_prep_note,
+      : `Prepare ${cfg.bike.name} (${cfg.selectedVariant.name}) test unit with ${rider.city} on-road quote sheet.`,
     `Stage ${cfg.bike.name} (${cfg.selectedVariant.name}) with ${rider.city} on-road quote sheet (${formatInr(cfg.breakdown.totalOnRoadInr)}).`,
     `Trip & ergonomics brief: ${rider.destination} (${rider.travelMonth}), ${rider.riderHeight} rider, ${rider.pillion} pillion — check rear suspension preload & two-up grab rail.`,
   ];

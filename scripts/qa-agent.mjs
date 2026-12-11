@@ -237,9 +237,10 @@ try {
     page,
     "Himalayan 450 Hanle Black with low ride seat and adventure panniers — show 36 month EMI"
   );
-  await page.waitForSelector("#calc-heading, #calc-heading-dock, #config-heading", { timeout: 25000 });
+  await page.waitForSelector("#calc-heading, #calc-heading-dock", { timeout: 25000 });
   const compoundTxt = await page.locator("body").innerText();
-  assert(/EMI|36\s*m/i.test(compoundTxt), "Compound prompt must reach EMI or config with finance");
+  assert(/EMI|36\s*m/i.test(compoundTxt), "Compound prompt must open standalone CalculatorCard");
+  assert(!(await page.locator("#config-heading").count()), "Finance must not overlap ConfigCard");
   console.log("✓ 12. Compound configure + EMI");
 
   // 13. Guerrilla 450 colourway image swap
@@ -271,7 +272,8 @@ try {
   await page.waitForSelector("#booking-heading", { timeout: 20000 });
   const saturday = page.getByRole("button", { name: /Saturday/i });
   if (await saturday.count()) await saturday.first().click();
-  await page.getByRole("button", { name: /Confirm Slot & Brief/i }).click();
+  await page.getByTestId("booking-slot-pills").getByRole("button", { name: /10:00 AM/i }).click();
+  await page.getByRole("button", { name: /Confirm Test Ride Slot/i }).click();
   await page.waitForSelector("#handoff-heading", { timeout: 20000 });
   console.log("✓ 14. Priya persona → EMI → Saturday → HandoffBrief");
 
@@ -281,12 +283,23 @@ try {
   if (await modelsNav.count()) {
     await modelsNav.click();
     await page.waitForSelector("[data-testid='brochure-page-models']", { timeout: 8000 });
-    assert(
-      await page.getByTestId("brochure-context-banner").isVisible(),
-      "Mock site must show context-not-carried banner"
-    );
   }
-  console.log("✓ 15. Left-pane mock Models navigation");
+  console.log("✓ 15. Left-pane mock Models navigation (no context banner)");
+
+  const legacyOffers = await fetch(`${BASE_URL}/api/legacy-chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message: "are there any offers running currently" }),
+  });
+  const legacyOffersJson = await legacyOffers.json();
+  assert(/don't have live dealership offers/i.test(legacyOffersJson.reply || ""), "Legacy offers reply");
+  console.log("✓ 16. Legacy honest offers");
+
+  await askSharedBar(page, "EMI with 2 lakh down payment for 36 months");
+  await page.waitForSelector("#calc-heading", { timeout: 20000 });
+  const emiTxt = await page.locator("body").innerText();
+  assert(/₹2,00,000|200,000/.test(emiTxt), "Finance must show exact ₹2,00,000 down");
+  console.log("✓ 17. Exact ₹2L down on FinanceCard");
 
   // 16. Config hotspot unlit then lit
   await askSharedBar(page, "configure Classic 350 Stealth Black");
@@ -310,12 +323,12 @@ try {
       "Selecting an accessory must light a hotspot"
     );
   }
-  console.log("✓ 16. Config hotspot unlit/lit");
+  console.log("✓ 18. Config hotspot unlit/lit");
 
   assert(consoleErrors.length === 0, `Console errors: ${consoleErrors.join(" | ")}`);
   assert(failedImages.length === 0, `Broken images: ${failedImages.join(" | ")}`);
 
-  console.log("\n✅ ALL 16 QA AGENT SCENARIOS PASSED");
+  console.log("\n✅ ALL QA AGENT SCENARIOS PASSED");
   await browser.close();
 } catch (err) {
   console.error("\n❌ QA AGENT FAILED:", err.message);

@@ -196,6 +196,8 @@ export const GarageSessionStateSchema = z.object({
   selectedVariantId: z.string(),
   selectedAccessoryIds: z.array(z.string()),
   downPaymentPct: z.number(),
+  /** When set, EMI uses this exact INR down payment (not recomputed from %) */
+  downPaymentInr: z.number().nullable().optional().default(null),
   tenureMonths: z.number(),
   selectedDealerId: z.string().nullable().default(null),
   selectedDay: z.enum(["Saturday", "Sunday"]).default("Saturday"),

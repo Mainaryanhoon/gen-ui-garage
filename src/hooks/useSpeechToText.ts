@@ -17,17 +17,8 @@ interface SpeechRecognitionLike {
   stop: () => void;
 }
 
-function getSpeechCtor(): (new () => SpeechRecognitionLike) | null {
-  if (typeof window === "undefined") return null;
-  const w = window as unknown as {
-    SpeechRecognition?: new () => SpeechRecognitionLike;
-    webkitSpeechRecognition?: new () => SpeechRecognitionLike;
-  };
-  return w.SpeechRecognition || w.webkitSpeechRecognition || null;
-}
-
 export function useSpeechToText(onTranscript: (text: string) => void) {
-  const [supported] = useState(() => Boolean(getSpeechCtor()));
+  const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const onTranscriptRef = useRef(onTranscript);
@@ -37,25 +28,30 @@ export function useSpeechToText(onTranscript: (text: string) => void) {
   }, [onTranscript]);
 
   useEffect(() => {
-    const SpeechRec = getSpeechCtor();
+    const w = window as unknown as {
+      SpeechRecognition?: new () => SpeechRecognitionLike;
+      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+    };
+    const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!SpeechRec) return;
 
     const rec = new SpeechRec();
     rec.lang = "en-IN";
     rec.interimResults = true;
     rec.continuous = false;
-
     rec.onresult = (event) => {
-      let combined = "";
+      let text = "";
       for (let i = 0; i < event.results.length; i++) {
-        combined += event.results[i][0].transcript;
+        text += event.results[i][0].transcript;
       }
-      onTranscriptRef.current(combined.trim());
+      onTranscriptRef.current(text.trim());
     };
-
     rec.onerror = () => setListening(false);
     rec.onend = () => setListening(false);
     recognitionRef.current = rec;
+    // Hydration-safe: capability only known after mount (see product spec §1).
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional post-hydration flip
+    setSupported(true);
 
     return () => {
       try {

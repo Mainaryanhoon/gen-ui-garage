@@ -64,6 +64,7 @@ function defaultState(catalogueBike = "himalayan-450") {
     selectedVariantId: "hanle-black",
     selectedAccessoryIds: [],
     downPaymentPct: 0.2,
+    downPaymentInr: null,
     tenureMonths: 36,
     selectedDealerId: null,
     selectedDay: "Saturday",
@@ -146,15 +147,14 @@ try {
     rider,
     "api-compound-emi"
   );
-  if (compound.response?.component !== "CalculatorCard" && compound.response?.component !== "ConfigCard") {
-    note("med", "Compound configure+EMI unexpected component", compound.response?.component);
+  if (compound.response?.component !== "CalculatorCard") {
+    note("med", "Compound configure+EMI must open CalculatorCard only", compound.response?.component);
   } else if (
-    compound.response?.component === "CalculatorCard" ||
-    (compound.nextState?.selectedAccessoryIds?.length ?? 0) > 0
+    compound.response?.secondaryComponents?.length
   ) {
-    ok(`Compound configure+EMI: component=${compound.response?.component}`);
+    note("high", "CalculatorCard must not stack on ConfigCard", String(compound.response?.secondaryComponents?.length));
   } else {
-    note("med", "Compound configure+EMI did not surface config or EMI", JSON.stringify(compound.nextState));
+    ok(`Compound configure+EMI: component=${compound.response?.component}`);
   }
   if (compound.nextState) state = compound.nextState;
 
@@ -177,6 +177,9 @@ try {
     if (label === "2L + 6m EMI" && out.nextState?.tenureMonths !== 6) {
       note("med", "6m EMI tenure not set", String(out.nextState?.tenureMonths));
     }
+    if (label === "2L + 6m EMI" && out.nextState?.downPaymentInr !== 200000) {
+      note("high", "₹2L down must store exact 200000 INR", String(out.nextState?.downPaymentInr));
+    }
     if (out.nextState) state = out.nextState;
   }
 
@@ -198,6 +201,28 @@ try {
     }
   }
 
+  const offersApi = await garageApi(
+    "are there any offers running currently",
+    state,
+    rider,
+    "api-offers"
+  );
+  const offersMsg = String(offersApi.response?.assistantMessage || "");
+  if (!/don't have live dealership offers/i.test(offersMsg) || /rental|Spiti/i.test(offersMsg)) {
+    note("high", "Offers reply must be honest without rentals/Spiti", offersMsg.slice(0, 160));
+  } else {
+    ok("Honest offers /api/garage reply");
+  }
+
+  const bookPowai = await garageApi("book a slot on powai sat", state, rider, "api-book-powai");
+  if (bookPowai.response?.component !== "BookingCard") {
+    note("high", "Powai sat must open BookingCard", bookPowai.response?.component);
+  } else if (bookPowai.nextState?.selectedSlot !== null) {
+    note("med", "Booking without time must keep selectedSlot null", String(bookPowai.nextState?.selectedSlot));
+  } else {
+    ok("Powai Saturday booking without auto slot");
+  }
+
   // Legacy chat — no Gemini
   const legacy = await fetch(`${BASE}/api/legacy-chat`, {
     method: "POST",
@@ -211,6 +236,20 @@ try {
     note("low", "legacy-chat missing linkLabel", JSON.stringify(legacy).slice(0, 120));
   } else {
     ok("legacy-chat deterministic reply + link");
+  }
+
+  const legacyAcc = await fetch(`${BASE}/api/legacy-chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      skinId: "re",
+      message: "himalayan works for me but what accesories are available and should i go with",
+    }),
+  }).then((r) => r.json());
+  if (!/Genuine Motorcycle Accessories/i.test(legacyAcc.reply || "")) {
+    note("high", "Legacy accessory typo must route to configurator", JSON.stringify(legacyAcc).slice(0, 160));
+  } else {
+    ok("legacy-chat Himalayan accessories intent");
   }
 
   // --- Playwright mock user ---

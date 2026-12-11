@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Check, ChevronRight, Ruler, UserRound } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, Box, Check, ChevronRight, Ruler, UserRound } from "lucide-react";
 import { RiderFitOverlay } from "@/components/garage/RiderFitOverlay";
+import { StudioInspectModal } from "@/components/garage/StudioInspectModal";
 import { formatInr } from "@/lib/catalogue/builders";
 import {
   HotspotZone,
+  getZoneCoord,
   inferHotspotZone,
-  zoneCoordForBike,
 } from "@/lib/catalogue/accessoryHotspots";
 import { Accessory, ConfigCardProps, ThemeConfig } from "@/lib/schemas/garage";
 
@@ -16,6 +17,7 @@ interface Props {
   theme: ThemeConfig;
   riderHeight: string;
   compact?: boolean;
+  wide?: boolean;
   onSelectVariant: (variantId: string) => void;
   onToggleAccessory: (accessoryId: string) => void;
   onOpenCalculator: () => void;
@@ -32,6 +34,7 @@ export function ConfigCard({
   theme,
   riderHeight,
   compact = false,
+  wide = false,
   onSelectVariant,
   onToggleAccessory,
   onOpenCalculator,
@@ -41,6 +44,7 @@ export function ConfigCard({
   const { bike, selectedVariant, compatibleAccessories, selectedAccessoryIds, breakdown } = data;
   const headroom = data.budgetOnRoadInr - breakdown.totalOnRoadInr;
   const [showRiderFit, setShowRiderFit] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(false);
   const [hoveredAccessoryId, setHoveredAccessoryId] = useState<string | null>(null);
   const [priceFlash, setPriceFlash] = useState<string | null>(null);
   const prevTotal = useRef(breakdown.totalOnRoadInr);
@@ -94,11 +98,44 @@ export function ConfigCard({
     onToggleAccessory(group[0].id);
   }
 
+  const fittedAccessories = compatibleAccessories.filter((acc) =>
+    selectedAccessoryIds.includes(acc.id)
+  );
+
+  const studioVariants = bike.variants.map((v) => ({
+    id: v.id,
+    name: v.name,
+    hex: v.hex,
+    imageUrl: v.image_url || bike.hero_image_url,
+  }));
+
+  const fittedByZone = useMemo(() => {
+    const map = new Map<
+      ReturnType<typeof accessoryZone>,
+      typeof compatibleAccessories
+    >();
+    for (const acc of fittedAccessories) {
+      const zone = accessoryZone(acc);
+      const list = map.get(zone) ?? [];
+      list.push(acc);
+      map.set(zone, list);
+    }
+    return map;
+  }, [fittedAccessories, compatibleAccessories]);
+
   return (
-    <section aria-labelledby="config-heading" className="w-full">
-      <div className={`grid grid-cols-1 lg:grid-cols-12 ${compact ? "gap-3.5" : "gap-6"}`}>
+    <section aria-labelledby="config-heading" className="w-full min-h-0">
+      <div
+        className={`grid grid-cols-1 ${wide ? "xl:grid-cols-12" : "lg:grid-cols-12"} ${
+          compact ? "gap-3.5" : wide ? "gap-4 lg:gap-5" : "gap-6"
+        }`}
+      >
         {/* Left: Studio Motorcycle Spotlight & Colour Swatches */}
-        <div className="lg:col-span-7 flex flex-col justify-between border border-[#292929] bg-[#111111]">
+        <div
+          className={`flex flex-col justify-between border border-[#292929] bg-[#111111] ${
+            wide ? "xl:col-span-8" : "lg:col-span-7"
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#272727] bg-[#151515] px-5 py-3.5">
             <div>
               <p className="re-eyebrow text-[#c2aa67]">
@@ -152,26 +189,41 @@ export function ConfigCard({
                 {selectedAccessoryIds.length} GMA Fitted
               </span>
             </div>
-            <button
-              type="button"
-              data-testid="toggle-rider-fit"
-              onClick={() => setShowRiderFit((v) => !v)}
-              aria-pressed={showRiderFit}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded border px-3 py-1 text-[11px] font-semibold uppercase tracking-wider transition ${
-                showRiderFit
-                  ? "border-[#c2aa67] bg-[#c2aa67]/15 text-[#c2aa67]"
-                  : "border-[#353535] bg-[#141414] text-[#e5e5e5] hover:border-[#52525b]"
-              }`}
-            >
-              <UserRound className="h-3 w-3" aria-hidden="true" />
-              {showRiderFit ? "Hide Rider Fit" : "Check Rider Fit"}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="open-studio-3d"
+                onClick={() => setStudioOpen(true)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#353535] bg-[#141414] px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-[#e5e5e5] transition hover:border-amber-500/50 hover:text-amber-200"
+              >
+                <Box className="h-3.5 w-3.5" aria-hidden="true" />
+                View in 3D
+              </button>
+              <button
+                type="button"
+                data-testid="toggle-rider-fit"
+                onClick={() => setShowRiderFit((v) => !v)}
+                aria-pressed={showRiderFit}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded border px-3 py-1 text-[11px] font-semibold uppercase tracking-wider transition ${
+                  showRiderFit
+                    ? "border-[#c2aa67] bg-[#c2aa67]/15 text-[#c2aa67]"
+                    : "border-[#353535] bg-[#141414] text-[#e5e5e5] hover:border-[#52525b]"
+                }`}
+              >
+                <UserRound className="h-3 w-3" aria-hidden="true" />
+                {showRiderFit ? "Hide Rider Fit" : "Check Rider Fit"}
+              </button>
+            </div>
           </div>
 
           {/* Clean obsidian studio — real variant photo, no colour wash */}
           <div
             className={`relative mx-5 mb-5 flex items-center justify-center overflow-hidden rounded-xl border border-[#292929] bg-[#0b0b0c] ${
-              compact ? "min-h-[220px] p-4" : "min-h-[260px] p-4 sm:min-h-[300px]"
+              wide
+                ? "min-h-[min(42vh,380px)] p-4 sm:min-h-[min(48vh,460px)]"
+                : compact
+                  ? "min-h-[220px] p-4"
+                  : "min-h-[260px] p-4 sm:min-h-[300px]"
             }`}
           >
             <span
@@ -185,60 +237,65 @@ export function ConfigCard({
               style={{ backgroundColor: selectedVariant.hex || "#c2aa67" }}
               aria-hidden="true"
             />
-            <div className="relative z-[1] w-full transition-opacity duration-300">
+            <div className="relative z-[1] mx-auto inline-block max-w-full transition-opacity duration-300">
               <img
                 key={selectedVariant.id}
                 data-testid="config-bike-img"
                 src={selectedVariant.image_url || bike.hero_image_url}
                 alt={`${bike.name} — ${selectedVariant.name}`}
-                className="mx-auto max-h-[240px] w-full object-contain drop-shadow-[0_20px_40px_rgba(0,0,0,0.85)]"
+                className={`block w-auto max-w-full object-contain drop-shadow-[0_20px_40px_rgba(0,0,0,0.85)] ${
+                  wide ? "max-h-[min(40vh,420px)]" : "max-h-[240px]"
+                }`}
                 style={{ filter: "none" }}
               />
-            </div>
-            {activeZones.map(({ zone, accessoryIds, isSelected, isHovered }) => {
-              const { x, y, label } = zoneCoordForBike(zone, bike.id);
-              return (
-                <button
-                  key={zone}
-                  type="button"
-                  data-testid={`hotspot-${zone}`}
-                  data-hotspot-lit={isSelected ? "true" : "false"}
-                  onClick={() => toggleZone(zone)}
-                  style={{ left: `${x}%`, top: `${y}%` }}
-                  className="group absolute z-20 -translate-x-1/2 -translate-y-1/2 cursor-pointer focus:outline-none"
-                  title={`${label} (${accessoryIds.length} item${accessoryIds.length > 1 ? "s" : ""})`}
-                >
-                  <span
-                    className={`absolute inset-0 -m-2 rounded-full transition-all ${
-                      isSelected
-                        ? "animate-ping bg-amber-400/40"
-                        : isHovered
-                          ? "animate-pulse bg-white/30"
-                          : ""
-                    }`}
-                  />
-                  <span
-                    className={`relative block h-3.5 w-3.5 rounded-full border transition-all ${
-                      isSelected
-                        ? "border-amber-200 bg-amber-400 shadow-[0_0_16px_rgba(251,191,36,0.9)]"
-                        : "border-white/80 bg-white/30"
-                    }`}
-                  />
-                  <span
-                    className={`mt-1.5 block whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider transition-all ${
-                      isSelected
-                        ? "border border-amber-400/60 bg-black/90 text-amber-300"
-                        : "border border-white/25 bg-black/80 text-white/85"
-                    }`}
+              {activeZones.map(({ zone, accessoryIds, isSelected, isHovered }) => {
+                const coord = getZoneCoord(bike.id, zone);
+                const fittedCount = accessoryIds.filter((id) =>
+                  selectedAccessoryIds.includes(id)
+                ).length;
+                return (
+                  <button
+                    key={zone}
+                    type="button"
+                    data-testid={`hotspot-${zone}`}
+                    data-hotspot-lit={isSelected ? "true" : "false"}
+                    onClick={() => toggleZone(zone)}
+                    style={{ left: `${coord.x}%`, top: `${coord.y}%` }}
+                    className="group absolute z-20 -translate-x-1/2 -translate-y-1/2 cursor-pointer focus:outline-none"
+                    title={`${coord.label} (${accessoryIds.length} item${accessoryIds.length > 1 ? "s" : ""})`}
                   >
-                    {label}
-                    {zone === "seating" && isSelected
-                      ? ` ${bike.std_seat_height_mm}→${seatHeightMm}mm`
-                      : ""}
-                  </span>
-                </button>
-              );
-            })}
+                    <span
+                      className={`mx-auto flex h-4 w-4 items-center justify-center rounded-full border transition-colors ${
+                        isSelected
+                          ? "border-[#d4af37] bg-[#0b0b0c]/90"
+                          : isHovered
+                            ? "border-white/70 bg-black/70"
+                            : "border-white/60 bg-black/70"
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          isSelected ? "bg-[#d4af37]" : "bg-white/80"
+                        }`}
+                      />
+                    </span>
+                    <span
+                      className={`mt-1 block whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider transition-colors ${
+                        isSelected
+                          ? "border-[#d4af37]/60 bg-[#0b0b0c]/95 text-[#e6c767]"
+                          : "border-white/25 bg-[#0b0b0c]/85 text-neutral-300"
+                      }`}
+                    >
+                      {coord.label}
+                      {fittedCount > 1 ? ` · ${fittedCount}` : ""}
+                      {zone === "seating" && isSelected
+                        ? ` ${bike.std_seat_height_mm}→${seatHeightMm}mm`
+                        : ""}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
             {priceFlash && (
               <div
                 className="absolute right-4 bottom-12 z-30 border border-[#c2aa67] bg-[#111]/90 px-3 py-1 font-mono text-sm text-[#c2aa67]"
@@ -305,7 +362,11 @@ export function ConfigCard({
         </div>
 
         {/* Right: Genuine Accessories & Live Mumbai On-Road Breakdown */}
-        <div className="lg:col-span-5 flex flex-col justify-between border border-[#292929] bg-[#111111]">
+        <div
+          className={`flex flex-col justify-between border border-[#292929] bg-[#111111] ${
+            wide ? "xl:col-span-4" : "lg:col-span-5"
+          }`}
+        >
           <div className="border-b border-[#272727] bg-[#151515] px-5 py-3.5 flex items-center justify-between">
             <div>
               <h3 className="font-serif text-xl font-normal tracking-tight text-[#f1f0ed]">
@@ -321,7 +382,11 @@ export function ConfigCard({
           </div>
 
           {/* Scrollable accessory list */}
-          <div className="flex-1 divide-y divide-[#1e1e1e] overflow-y-auto max-h-[320px]">
+          <div
+            className={`flex-1 divide-y divide-[#1e1e1e] overflow-y-auto ${
+              wide ? "max-h-[min(36vh,420px)]" : "max-h-[320px]"
+            }`}
+          >
             {compatibleAccessories.map((acc) => {
               const checked = selectedAccessoryIds.includes(acc.id);
               const isShortRider = acc.functional_tags.includes("ergonomics_short_rider");
@@ -460,6 +525,51 @@ export function ConfigCard({
           </div>
         </div>
       </div>
+
+      <StudioInspectModal
+        open={studioOpen}
+        onClose={() => setStudioOpen(false)}
+        modelName={bike.name}
+        variantName={selectedVariant.name}
+        imageUrl={selectedVariant.image_url || bike.hero_image_url}
+        onRoadPriceLabel={`On-road ${breakdown.city}: ${formatInr(breakdown.totalOnRoadInr)}`}
+        variants={studioVariants}
+        onSelectVariant={onSelectVariant}
+      >
+        {[...fittedByZone.entries()].map(([zone, accs]) => {
+          const coord = getZoneCoord(bike.id, zone);
+          return (
+            <div
+              key={zone}
+              className="absolute z-20 -translate-x-1/2 -translate-y-1/2"
+              style={{ left: `${coord.x}%`, top: `${coord.y}%` }}
+            >
+              <span className="mx-auto flex h-4 w-4 items-center justify-center rounded-full border border-[#d4af37] bg-[#0b0b0c]/90">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#d4af37]" />
+              </span>
+              <div className="mt-2 min-w-[180px] max-w-[220px] space-y-1.5 rounded-lg border border-white/15 bg-black/80 px-2 py-2 shadow-xl backdrop-blur-sm">
+                {accs.map((acc) => (
+                  <div key={acc.id} className="flex items-center gap-2">
+                    {acc.image_url ? (
+                      <img
+                        src={acc.image_url}
+                        alt=""
+                        className="h-9 w-10 shrink-0 border border-white/10 object-cover"
+                      />
+                    ) : null}
+                    <div className="min-w-0">
+                      <p className="truncate text-[10px] font-semibold text-white">{acc.name}</p>
+                      <p className="font-mono text-[10px] text-amber-300">
+                        +{formatInr(acc.price_inr)}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </StudioInspectModal>
     </section>
   );
 }

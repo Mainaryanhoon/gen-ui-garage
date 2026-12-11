@@ -29,8 +29,10 @@ import {
   buildComparisonProps,
   buildConfigProps,
   buildHandoffBriefProps,
+  computeOnRoadBreakdown,
   formatInr,
 } from "@/lib/catalogue/builders";
+import type { StudioInspectVariant } from "@/components/garage/StudioInspectModal";
 import {
   clearGarageSnapshot,
   loadGarageSnapshot,
@@ -59,6 +61,8 @@ interface Props {
   initialState: GarageSessionState;
   initialResponse: AgentResponse;
   embedded?: boolean;
+  /** True when Full Garage view — use full width/height, not split-column compact */
+  fullGarage?: boolean;
   hideInternalDock?: boolean;
   resetNonce?: number;
   externalStepTrigger?: { step: 1 | 2 | 3 | 4; nonce: number } | null;
@@ -93,6 +97,7 @@ export function GarageStage({
   initialState,
   initialResponse,
   embedded = false,
+  fullGarage = false,
   hideInternalDock = false,
   resetNonce = 0,
   externalStepTrigger = null,
@@ -205,7 +210,13 @@ export function GarageStage({
         });
         if (!res.ok) return;
         const json = await res.json();
-        if (json.response) setAgentResponse(json.response);
+        if (json.response) {
+          const resp = json.response as AgentResponse;
+          if (resp.component === "CalculatorCard" || resp.component === "BookingCard") {
+            resp.secondaryComponents = undefined;
+          }
+          setAgentResponse(resp);
+        }
         if (json.nextState) setSessionState(json.nextState);
         if (json.nextRider) setRider(json.nextRider);
         if (json.engine) setEngineUsed(json.engine);
@@ -263,22 +274,7 @@ export function GarageStage({
                 ? prevResp.props
                 : nextProps,
           secondaryComponents:
-            surfaceComponent === "ConfigCard" &&
-            (activeComponent === "CalculatorCard" ||
-              Boolean(prevResp.secondaryComponents?.some((s) => s.component === "CalculatorCard")))
-              ? [
-                  {
-                    component: "CalculatorCard" as const,
-                    props:
-                      activeComponent === "CalculatorCard"
-                        ? nextProps
-                        : (buildCalculatorProps(catalogue, rider, next) as unknown as Record<
-                            string,
-                            unknown
-                          >),
-                  },
-                ]
-              : prevResp.secondaryComponents,
+            surfaceComponent === "CalculatorCard" ? undefined : prevResp.secondaryComponents,
         }));
 
         return next;
@@ -482,12 +478,53 @@ export function GarageStage({
     .filter(Boolean)
     .join(" · ");
 
-  const compactCalc = agentResponse.secondaryComponents?.find((s) => s.component === "CalculatorCard");
+  const surfaceCompact = embedded && !fullGarage;
+  const surfaceWide = fullGarage;
+
+  const studioPackForBike = useCallback(
+    (bikeId: string, variantId?: string) => {
+      const bike = catalogue.bikes.find((b) => b.id === bikeId);
+      if (!bike) return null;
+      const variants: StudioInspectVariant[] = bike.variants.map((v) => ({
+        id: v.id,
+        name: v.name,
+        hex: v.hex,
+        imageUrl: v.image_url || bike.hero_image_url,
+      }));
+      const activeVar =
+        bike.variants.find((v) => v.id === variantId) ?? bike.variants[0];
+      const onRoad = computeOnRoadBreakdown(
+        catalogue,
+        activeVar.ex_showroom_inr,
+        0,
+        rider.city
+      );
+      return {
+        modelName: bike.name,
+        variantName: activeVar.name,
+        imageUrl: activeVar.image_url || bike.hero_image_url,
+        onRoadPriceLabel: `On-road ${rider.city}: ${formatInr(onRoad.totalOnRoadInr)}`,
+        variants,
+        activeVariantId: activeVar.id,
+      };
+    },
+    [catalogue, rider.city]
+  );
+
+  const bookingFinanceSummary = useMemo(() => {
+    if (agentResponse.component !== "BookingCard") return undefined;
+    const calc = buildCalculatorProps(catalogue, rider, sessionState);
+    return {
+      downPaymentInr: calc.downPaymentInr,
+      monthlyEmiInr: calc.monthlyEmiInr,
+      tenureMonths: calc.tenureMonths,
+    };
+  }, [agentResponse.component, catalogue, rider, sessionState]);
 
   return (
     <div
       className={`relative flex flex-col bg-[#090909] text-[#f3f3f0] ${
-        embedded ? "h-full min-h-0 overflow-y-auto" : "min-h-dvh"
+        embedded ? "h-full min-h-0 overflow-hidden" : "min-h-dvh"
       }`}
     >
       {isSending && (
@@ -535,8 +572,12 @@ export function GarageStage({
           </div>
         )}
 
-        <div className={embedded ? "bg-[#0e0e0e]" : "border-t border-[#292929] bg-[#0e0e0e]"}>
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6">
+        <div className={embedded ? "shrink-0 bg-[#0e0e0e]" : "border-t border-[#292929] bg-[#0e0e0e]"}>
+          <div
+            className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6 ${
+              embedded ? "w-full" : "mx-auto max-w-7xl"
+            }`}
+          >
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#b3b3b3]">
               <RiderContextPills
                 rider={rider}
@@ -580,16 +621,32 @@ export function GarageStage({
 
       {/* Main Morphing Stage */}
       <main
-        className={`mx-auto flex w-full max-w-7xl flex-1 flex-col ${
-          embedded ? "justify-start gap-2.5 px-3 py-2 sm:px-4" : "justify-center gap-5 px-4 py-6 sm:px-6"
+        className={`flex w-full min-h-0 flex-1 flex-col ${
+          embedded
+            ? fullGarage
+              ? `min-h-0 flex-1 gap-1 px-3 py-1 sm:px-5 sm:py-2 ${
+                  isDiscovery ? "overflow-hidden" : "overflow-y-auto"
+                }`
+              : `justify-stretch gap-2 px-4 py-2 sm:px-6 ${
+                  isDiscovery ? "overflow-hidden" : "overflow-y-auto"
+                }`
+            : "mx-auto max-w-7xl justify-center gap-5 overflow-y-auto px-4 py-6 sm:px-6"
         }`}
       >
-        <div aria-live="polite" className="space-y-1">
-          <p className="re-eyebrow text-[#c2aa67]">
-            {editorialEyebrow || `${rider.city} Showroom`}
-          </p>
-          <ShowroomCopy text={agentResponse.assistantMessage} compact={embedded} />
-        </div>
+        {!(isDiscovery && fullGarage) && (
+          <div
+            aria-live="polite"
+            className={`space-y-1 ${fullGarage && !isDiscovery ? "shrink-0" : ""}`}
+          >
+            <p className="re-eyebrow text-[#c2aa67]">
+              {editorialEyebrow || `${rider.city} Showroom`}
+            </p>
+            <ShowroomCopy
+              text={agentResponse.assistantMessage}
+              compact={surfaceCompact || (fullGarage && !isDiscovery)}
+            />
+          </div>
+        )}
 
         {showBtr && <BtrReadinessBar snapshot={btrSnapshot} onLockWeekend={handleLockWeekend} />}
 
@@ -598,7 +655,9 @@ export function GarageStage({
           <ComparisonCard
             data={agentResponse.props as unknown as ComparisonCardProps}
             theme={theme}
-            compact={embedded}
+            compact={surfaceCompact}
+            wide={surfaceWide}
+            getStudioPack={(bikeId) => studioPackForBike(bikeId)}
             selectedBikeId={sessionState.selectedBikeId}
             onSelectBikeForConfig={(bikeId) => {
               const bike = catalogue.bikes.find((b) => b.id === bikeId) ?? catalogue.bikes[0];
@@ -642,7 +701,8 @@ export function GarageStage({
           <ConfigCard
             data={agentResponse.props as unknown as ConfigCardProps}
             theme={theme}
-            compact={embedded}
+            compact={surfaceCompact}
+            wide={surfaceWide}
             riderHeight={rider.riderHeight}
             onSelectVariant={(variantId) => {
               updateLocalStage(
@@ -673,42 +733,13 @@ export function GarageStage({
           />
         )}
 
-        {compactCalc && agentResponse.component === "ConfigCard" && (
-          <CalculatorCard
-            data={compactCalc.props as unknown as CalculatorCardProps}
-            theme={theme}
-            compact
-            onChangeDownPayment={(pct) => {
-              updateLocalStage(
-                (prev) => ({ ...prev, downPaymentPct: pct }),
-                "CalculatorCard",
-                undefined,
-                "ConfigCard"
-              );
-            }}
-            onChangeTenure={(months) => {
-              updateLocalStage(
-                (prev) => ({ ...prev, tenureMonths: months }),
-                "CalculatorCard",
-                undefined,
-                "ConfigCard"
-              );
-            }}
-            onOpenBooking={() => {
-              onMirrorToLegacyChat?.({ userText: "Book a test ride this Saturday in Mumbai" });
-              handleTransition("BookingCard");
-            }}
-            onBackToConfig={() => handleTransition("ConfigCard")}
-          />
-        )}
-
         {agentResponse.component === "CalculatorCard" && (
           <CalculatorCard
             data={agentResponse.props as unknown as CalculatorCardProps}
             theme={theme}
             onChangeDownPayment={(pct) => {
               updateLocalStage(
-                (prev) => ({ ...prev, downPaymentPct: pct }),
+                (prev) => ({ ...prev, downPaymentPct: pct, downPaymentInr: null }),
                 "CalculatorCard"
               );
             }}
@@ -729,28 +760,26 @@ export function GarageStage({
         {agentResponse.component === "BookingCard" && (
           <BookingCard
             data={agentResponse.props as unknown as BookingCardProps}
+            financeSummary={bookingFinanceSummary}
             onSelectDealer={(dealerId) => {
-              const dealer = catalogue.dealers.find((d) => d.id === dealerId);
               updateLocalStage(
                 (prev) => ({
                   ...prev,
                   selectedDealerId: dealerId,
-                  selectedSlot: dealer?.slots[prev.selectedDay]?.[0] ?? prev.selectedSlot,
+                  selectedSlot: null,
                 }),
                 "BookingCard"
               );
             }}
             onSelectDay={(day) => {
-              updateLocalStage((prev) => {
-                const dealer =
-                  catalogue.dealers.find((d) => d.id === prev.selectedDealerId) ??
-                  catalogue.dealers[0];
-                return {
+              updateLocalStage(
+                (prev) => ({
                   ...prev,
                   selectedDay: day,
-                  selectedSlot: dealer.slots[day]?.[0] ?? prev.selectedSlot,
-                };
-              }, "BookingCard");
+                  selectedSlot: null,
+                }),
+                "BookingCard"
+              );
             }}
             onSelectSlot={(slot) => {
               updateLocalStage(
@@ -777,42 +806,75 @@ export function GarageStage({
         {agentResponse.component === null && isDiscovery && (
           <section
             aria-labelledby="discovery-heading"
-            className={`relative flex min-h-[320px] flex-1 flex-col justify-between overflow-hidden border border-[#292929] bg-[#0b0b0c] ${
-              embedded ? "p-4 pb-14" : "p-6 pb-20 sm:p-8 sm:pb-20"
+            className={`relative flex min-h-0 flex-1 flex-col overflow-hidden border border-[#292929] bg-[#0b0b0c] ${
+              fullGarage
+                ? "min-h-0 p-4 pb-5 sm:p-6 sm:pb-6"
+                : embedded
+                  ? "p-5 pb-14"
+                  : "p-6 pb-20 sm:p-8 sm:pb-20"
             }`}
           >
             <ArrivalBikeCarousel catalogue={catalogue} className="z-0" interactiveDots />
-            <div className="relative z-10 flex flex-1 flex-col">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-4 border-b border-[#353535]/70 pb-5">
-              <div>
+            <div
+              className={`relative z-10 flex min-h-0 flex-1 flex-col ${
+                fullGarage ? "justify-between gap-4" : ""
+              }`}
+            >
+            <div
+              className={`flex flex-wrap items-start justify-between gap-3 sm:gap-4 ${
+                fullGarage
+                  ? "border-b border-[#353535]/70 pb-3"
+                  : "mb-4 border-b border-[#353535]/70 pb-5"
+              }`}
+            >
+              <div className="min-w-0 max-w-3xl flex-1">
                 <p className="re-eyebrow">
                   {String(agentResponse.props.subtitle || "Mumbai Showroom")}
                 </p>
                 <h2
                   id="discovery-heading"
-                  className={`mt-2 font-display font-semibold leading-[1.05] tracking-tight text-[#f3f3f0] ${
-                    embedded ? "text-2xl" : "text-3xl sm:text-4xl"
+                  className={`mt-1.5 font-display font-semibold leading-[1.05] tracking-tight text-[#f3f3f0] ${
+                    fullGarage
+                      ? "text-2xl sm:text-3xl xl:text-[2.35rem]"
+                      : embedded
+                        ? "text-2xl"
+                        : "text-3xl sm:text-4xl"
                   }`}
                 >
                   {String(agentResponse.props.title || "Built For How You Ride")}
                 </h2>
+                {fullGarage && agentResponse.assistantMessage && (
+                  <p className="mt-2 line-clamp-2 max-w-4xl text-[13px] leading-relaxed text-[#b8b8bc]">
+                    {agentResponse.assistantMessage.replace(/\*\*/g, "")}
+                  </p>
+                )}
               </div>
 
               <button
                 type="button"
                 onClick={() => handleTransition("ComparisonCard")}
-                className="re-cta re-cta-ghost cursor-pointer"
+                className="re-cta re-cta-ghost shrink-0 cursor-pointer"
               >
                 <span>{theme.copy.compareCta}</span>
                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
 
-            <p className="mt-6 mb-4 text-[11px] font-medium uppercase tracking-[0.18em] text-[#a8a8a8]">
+            <p
+              className={`text-[11px] font-medium uppercase tracking-[0.18em] text-[#a8a8a8] ${
+                fullGarage ? "shrink-0" : "mt-6 mb-4"
+              }`}
+            >
               {String(agentResponse.props.promptLabel || theme.copy.emptyPromptHint)}
             </p>
 
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <div
+              className={`grid min-h-0 flex-1 gap-3 sm:gap-3.5 ${
+                fullGarage
+                  ? "grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 xl:content-end"
+                  : "grid-cols-1 sm:grid-cols-2"
+              }`}
+            >
               {agentResponse.suggestedActions.map((option) => (
                 <button
                   key={option}

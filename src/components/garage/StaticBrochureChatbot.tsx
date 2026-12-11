@@ -57,10 +57,8 @@ export function StaticBrochureChatbot({
 }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([GREETING]);
   const [loading, setLoading] = useState(false);
-  const [showRedirectToast, setShowRedirectToast] = useState(false);
   const [page, setPage] = useState<BrochurePage>("home");
   const feedRef = useRef<HTMLDivElement>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastMirroredIdRef = useRef<string | null>(null);
   const lastResetRef = useRef(resetNonce);
   const inflightRef = useRef(false);
@@ -79,16 +77,12 @@ export function StaticBrochureChatbot({
     queueMicrotask(() => {
       setMessages([GREETING]);
       setLoading(false);
-      setShowRedirectToast(false);
       setPage("home");
     });
   }, [resetNonce]);
 
   function goToPage(next: BrochurePage) {
     setPage(next);
-    setShowRedirectToast(true);
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setShowRedirectToast(false), 4000);
   }
 
   async function sendQuestion(text: string) {
@@ -177,29 +171,9 @@ export function StaticBrochureChatbot({
             Present · today&apos;s website
           </h2>
         </div>
-        <span className="text-[11px] text-neutral-400">Static brochure · chat overlay</span>
       </div>
 
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#0b0b0b]">
-        {showRedirectToast && (
-          <div
-            data-testid="brochure-context-banner"
-            className="absolute left-3 right-3 top-3 z-20 flex items-center justify-between gap-3 border border-[#d4af37]/45 bg-[#1c1c1c]/95 px-3.5 py-2.5 text-xs text-neutral-100 shadow-xl"
-          >
-            <div className="flex items-center gap-2">
-              <span className="h-2 w-2 shrink-0 rounded-full bg-[#d4af37]" />
-              <span>Switched page — your chat context was not carried forward.</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowRedirectToast(false)}
-              className="cursor-pointer px-1.5 py-0.5 text-xs text-neutral-400 hover:text-white"
-            >
-              ✕
-            </button>
-          </div>
-        )}
-
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
           <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
             <button

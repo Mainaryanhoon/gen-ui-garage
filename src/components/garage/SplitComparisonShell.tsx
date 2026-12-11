@@ -236,8 +236,10 @@ export function SplitComparisonShell({
       </header>
 
       <div
-        className={`min-h-0 flex-1 overflow-hidden gap-4 p-3 ${
-          split ? "grid h-full grid-cols-1 grid-rows-1 lg:grid-cols-2" : "flex h-full justify-center"
+        className={`min-h-0 flex-1 overflow-hidden ${
+          split
+            ? "grid h-full grid-cols-1 grid-rows-1 gap-4 p-3 lg:grid-cols-2"
+            : "flex h-full min-h-0 w-full"
         }`}
       >
         <div className={`h-full min-h-0 min-w-0 overflow-hidden ${split ? "" : "hidden"}`}>
@@ -253,15 +255,17 @@ export function SplitComparisonShell({
 
         <section
           aria-label="The Garage, 2030"
-          className={`flex h-full min-h-0 min-w-0 flex-col overflow-hidden border border-[#3a3528] bg-[#0c0c0c] ${
-            split ? "flex-1" : "mx-auto w-full max-w-7xl flex-1"
+          className={`flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#0c0c0c] ${
+            split ? "border border-[#3a3528]" : "w-full border-0"
           }`}
         >
-          <div className="shrink-0 border-b border-[#292929] bg-[#111111] px-4 py-1.5">
-            <h2 className="font-display text-sm font-semibold tracking-tight text-[#c2aa67]">
-              The Garage, 2030
-            </h2>
-          </div>
+          {split && (
+            <div className="shrink-0 border-b border-[#292929] bg-[#111111] px-4 py-1.5">
+              <h2 className="font-display text-sm font-semibold tracking-tight text-[#c2aa67]">
+                The Garage, 2030
+              </h2>
+            </div>
+          )}
           <div className="min-h-0 flex-1 overflow-hidden">
             <GarageStage
               catalogue={catalogue}
@@ -270,6 +274,7 @@ export function SplitComparisonShell({
               initialState={initialState}
               initialResponse={initialResponse}
               embedded
+              fullGarage={!split}
               hideInternalDock
               resetNonce={resetNonce}
               externalStepTrigger={stepTrigger}

@@ -3,9 +3,18 @@ import { spawn, execSync } from 'node:child_process';
 const PORT = 3101;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 
+const deterministicEnv = {
+  ...process.env,
+  NODE_ENV: 'production',
+  GOOGLE_APPLICATION_CREDENTIALS: '',
+  GOOGLE_CLOUD_PROJECT: '',
+  GEMINI_API_KEY: '',
+  GOOGLE_GENAI_API_KEY: '',
+};
+
 const server = spawn('npx', ['next', 'start', '-p', String(PORT), '-H', '127.0.0.1'], {
   stdio: 'ignore',
-  env: { ...process.env, NODE_ENV: 'production' },
+  env: deterministicEnv,
 });
 
 async function waitForServer() {
@@ -198,7 +207,12 @@ try {
   assert(emi6.response.component === 'CalculatorCard', `6m/2L finance must open CalculatorCard, got ${emi6.response.component}`);
   assert(emi6.nextState.tenureMonths === 6, `tenure must be 6 months, got ${emi6.nextState.tenureMonths}`);
   const dpInr = emi6.response.props?.downPaymentInr ?? 0;
-  assert(dpInr >= 180000 && dpInr <= 220000, `₹2L down should land near ₹2,00,000, got ${dpInr}`);
+  assert(dpInr === 200000, `₹2L down must stay exact ₹2,00,000, got ${dpInr}`);
+  assert(emi6.nextState.downPaymentInr === 200000, `nextState must store downPaymentInr 200000`);
+  assert(
+    !emi6.response.secondaryComponents?.length,
+    'CalculatorCard must not stack behind ConfigCard'
+  );
   assert(
     /Classic 350|Scram 440|Guerrilla|Bear|Himalayan/i.test(emi6.response.assistantMessage),
     'Assistant must mention lineup EMI options'
@@ -219,6 +233,47 @@ try {
   assert(emi36.nextState.tenureMonths === 36, `tenure must be 36, got ${emi36.nextState.tenureMonths}`);
   assert(emi36.response.props.monthlyEmiInr > 0, 'Calculator must expose grounded monthlyEmiInr');
   console.log('8. /api/garage 36-month EMI CalculatorCard verified');
+
+  const offersRes = await fetch(`${BASE_URL}/api/garage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: 'api-test-offers',
+      message: 'are there any offers running currently',
+      action: 'prompt',
+    }),
+  });
+  const offers = await offersRes.json();
+  const offersMsg = String(offers.response?.assistantMessage || '');
+  assert(/don't have live dealership offers|dealer will confirm/i.test(offersMsg), `offers must be honest, got: ${offersMsg.slice(0, 120)}`);
+  assert(!/rental|guided tour|Spiti/i.test(offersMsg), 'offers reply must not leak rentals/Spiti');
+  console.log('9. /api/garage honest offers reply verified');
+
+  const bookRes = await fetch(`${BASE_URL}/api/garage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: 'api-test-book-powai',
+      message: 'book a slot on powai sat',
+      action: 'prompt',
+    }),
+  });
+  const book = await bookRes.json();
+  assert(book.response.component === 'BookingCard', `Powai sat must open BookingCard, got ${book.response.component}`);
+  assert(book.nextState.selectedSlot === null, 'booking without time must leave selectedSlot null');
+  console.log('10. /api/garage Powai Saturday booking w/o auto slot verified');
+
+  const legacyAcc = await fetch(`${BASE_URL}/api/legacy-chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message: 'himalayan works for me but what accesories are available and should i go with',
+    }),
+  });
+  const legacyAccJson = await legacyAcc.json();
+  assert(/Genuine Motorcycle Accessories|Configurator/i.test(legacyAccJson.reply), 'legacy accessory typo must route to accessories');
+  assert(legacyAccJson.linkLabel.includes('Configurator'), `link must be configurator, got ${legacyAccJson.linkLabel}`);
+  console.log('11. /api/legacy-chat Himalayan accessories intent verified');
 
   console.log('\nALL API VERIFICATIONS PASSED!');
 } catch (err) {

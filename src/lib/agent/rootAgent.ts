@@ -18,7 +18,6 @@ import {
 } from "@/lib/catalogue/reCatalogue";
 import {
   buildAllBikeEmiOptions,
-  computeOnRoadBreakdown,
   formatInr,
 } from "@/lib/catalogue/builders";
 import { parseCityFromText } from "@/lib/catalogue/cityPricing";
@@ -65,8 +64,22 @@ function competitorOffScriptResponse(catalogue: Catalogue): AgentResponse {
   };
 }
 
+function honestOffersMessage(city: string): AgentResponse {
+  return {
+    assistantMessage: `I don't have live dealership offers, exchange bonuses, or festival schemes connected here yet—your selected ${city} dealer will confirm any active promotions during your test ride. In the meantime, I can adjust your build, EMI plan, or book your test ride.`,
+    component: null,
+    props: { stageKind: "off_script" },
+    suggestedActions: ["Estimate EMI", "Book Mumbai Test Ride", "View Mumbai Lineup"],
+  };
+}
+
 function checkOffScript(message: string, catalogue: Catalogue): AgentResponse | null {
   const lower = message.toLowerCase();
+
+  if (/offer|discount|deal|promo|scheme|exchange|cashback|festival/i.test(lower)) {
+    const city = parseCityFromText(message) ?? catalogue.city;
+    return honestOffersMessage(city);
+  }
 
   for (const policy of catalogue.offScriptPolicies) {
     if (policy.topic === "competitors_ev" && isCompetitorCompareQuery(message)) continue;
@@ -426,7 +439,22 @@ function runDeterministicTurn(
     }
   }
   if (lower.includes("sunday")) nextState.selectedDay = "Sunday";
-  if (lower.includes("saturday")) nextState.selectedDay = "Saturday";
+  if (lower.includes("saturday") || /\bsat\b/.test(lower)) {
+    nextState.selectedDay = "Saturday";
+  }
+
+  const explicitSlot = parseExplicitBookingSlot(lower);
+  if (explicitSlot) {
+    nextState.selectedSlot = explicitSlot;
+  } else if (
+    (lower.includes("book") ||
+      lower.includes("test ride") ||
+      lower.includes("slot") ||
+      lower.includes("dealer")) &&
+    !lower.includes("confirm")
+  ) {
+    nextState.selectedSlot = null;
+  }
 
   const tenureMatch = lower.match(/\b(6|12|24|36|48|60)\s*(?:m|mo|months?)\b/);
   if (tenureMatch) nextState.tenureMonths = Number.parseInt(tenureMatch[1], 10);
@@ -439,36 +467,7 @@ function runDeterministicTurn(
       catalogue.financeRules.maxDownPaymentPct,
       Number.parseInt(dpMatch[1], 10) / 100
     );
-  }
-  if (/(down\s*payment|downpayment|\bdown\b)/.test(lower)) {
-    const lakhDp = lower.match(/(\d+(?:\.\d+)?)\s*(?:l|lac|lakh|lakhs)\b/);
-    if (lakhDp) {
-      const dpInr = Math.round(Number.parseFloat(lakhDp[1]) * 100000);
-      const bikeForDp =
-        catalogue.bikes.find((b) => b.id === nextState.selectedBikeId) ?? catalogue.bikes[0];
-      const varForDp =
-        bikeForDp.variants.find((v) => v.id === nextState.selectedVariantId) ??
-        bikeForDp.variants[0];
-      const accTotal = catalogue.accessories
-        .filter(
-          (a) =>
-            a.compatible_bike_ids.includes(bikeForDp.id) &&
-            nextState.selectedAccessoryIds.includes(a.id)
-        )
-        .reduce((sum, a) => sum + a.price_inr, 0);
-      const onRoad = computeOnRoadBreakdown(
-        catalogue,
-        varForDp.ex_showroom_inr,
-        accTotal,
-        nextRider.city
-      );
-      if (onRoad.totalOnRoadInr > 0) {
-        nextState.downPaymentPct = Math.min(
-          catalogue.financeRules.maxDownPaymentPct,
-          Math.max(0.1, dpInr / onRoad.totalOnRoadInr)
-        );
-      }
-    }
+    nextState.downPaymentInr = null;
   }
 
   let component: ComponentName | undefined = input.targetComponent;
@@ -504,10 +503,18 @@ function runDeterministicTurn(
     lower.includes("lower parel") ||
     lower.includes("powai");
 
+  if (
+    emiIntent ||
+    /(down\s*payment|downpayment|\bdown\b)/.test(lower)
+  ) {
+    const lakhDp = lower.match(/(\d+(?:\.\d+)?)\s*(?:l|lac|lakh|lakhs)\b/);
+    if (lakhDp) {
+      nextState.downPaymentInr = Math.round(Number.parseFloat(lakhDp[1]) * 100000);
+    }
+  }
+
   if (!component) {
-    if (configIntent && (emiIntent || bookIntent)) {
-      component = "ConfigCard";
-    } else if (
+    if (
       lower.includes("confirm") ||
       lower.includes("brief") ||
       lower.includes("handoff") ||
@@ -628,13 +635,16 @@ function runDeterministicTurn(
     case "BookingCard": {
       const props = buildBookingProps(catalogue, nextRider, nextState);
       const dealer = props.dealers.find((d) => d.id === props.selectedDealerId) ?? props.dealers[0];
+      const slotHint = props.selectedSlot
+        ? `${props.selectedDay} · ${props.selectedSlot} locked.`
+        : `Choose a time on ${props.selectedDay} at ${dealer.name} — your build & EMI stay intact.`;
       return {
         nextState,
         nextRider,
         engine: "grounded-deterministic",
         activeAgent: "showroom_concierge_agent",
         response: {
-          assistantMessage: `Pick a ${nextRider.city} showroom and weekend slot for your ${props.bikeName} (${props.variantName}) test ride. ${dealer.name} has ${props.selectedDay} slots open.`,
+          assistantMessage: `Pick a ${nextRider.city} showroom for your ${props.bikeName} (${props.variantName}) test ride. ${slotHint}`,
           component: "BookingCard",
           props: props as unknown as Record<string, unknown>,
           suggestedActions: ["Confirm dealer brief", "Estimate EMI", `Adjust ${props.bikeName} build`],
@@ -679,34 +689,25 @@ function secondaryComponentsFromAdkState(
   ];
 }
 
-function withSecondaryWorkbench(
-  output: GarageTurnOutput,
-  input: GarageTurnInput,
-  catalogue: Catalogue
-): GarageTurnOutput {
-  const lower = input.message.toLowerCase();
-  const primary = output.response.component;
-  if (primary !== "ConfigCard") return output;
-  const wantsEmi =
-    lower.includes("emi") ||
-    lower.includes("finance") ||
-    /\b(6|12|24|36|48|60)\s*m\b/.test(lower);
-  if (!wantsEmi) return output;
-  return {
-    ...output,
-    response: {
-      ...output.response,
-      secondaryComponents: [
-        {
-          component: "CalculatorCard",
-          props: buildCalculatorProps(catalogue, output.nextRider, output.nextState) as unknown as Record<
-            string,
-            unknown
-          >,
-        },
-      ],
-    },
-  };
+function withSecondaryWorkbench(output: GarageTurnOutput): GarageTurnOutput {
+  if (output.response.component === "CalculatorCard") {
+    return {
+      ...output,
+      response: { ...output.response, secondaryComponents: undefined },
+    };
+  }
+  return { ...output, response: { ...output.response, secondaryComponents: undefined } };
+}
+
+function parseExplicitBookingSlot(lower: string): string | null {
+  if (/\b10(\s*:?\s*00)?\s*am\b/.test(lower)) return "10:00 AM";
+  if (/\b12(\s*:?\s*00)?\s*(pm|noon)?\b/.test(lower) && !/\b2\s*:\s*30/.test(lower)) {
+    return "12:00 PM";
+  }
+  if (/\b2\s*:?\s*30\s*pm\b/.test(lower)) return "2:30 PM";
+  if (/\b5(\s*:?\s*00)?\s*pm\b/.test(lower)) return "5:00 PM";
+  if (/\b4(\s*:?\s*00)?\s*pm\b/.test(lower)) return "5:00 PM";
+  return null;
 }
 
 export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnOutput> {
@@ -718,7 +719,7 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
     input.action === "arrival" ||
     input.action === "stage_transition"
   ) {
-    return withSecondaryWorkbench(runDeterministicTurn(input, catalogue), input, catalogue);
+    return withSecondaryWorkbench(runDeterministicTurn(input, catalogue));
   }
 
   // 2. Strict deterministic off-script policy guard (never silently falls back to a bike)
@@ -741,9 +742,7 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
 
   if (configish && !competitorQuery) {
     return withSecondaryWorkbench(
-      runDeterministicTurn({ ...input, rider: promptRider }, catalogue),
-      { ...input, rider: promptRider },
-      catalogue
+      runDeterministicTurn({ ...input, rider: promptRider }, catalogue)
     );
   }
   if (competitorQuery && !hasLiveModelCredentials()) {
@@ -848,6 +847,8 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
           ? { selectedAccessoryIds: st.selectedAccessoryIds as string[] }
           : {}),
         ...(typeof st.downPaymentPct === "number" ? { downPaymentPct: st.downPaymentPct } : {}),
+        ...(typeof st.downPaymentInr === "number" ? { downPaymentInr: st.downPaymentInr } : {}),
+        ...(st.downPaymentInr === null ? { downPaymentInr: null } : {}),
         ...(typeof st.tenureMonths === "number" ? { tenureMonths: st.tenureMonths } : {}),
         ...(typeof st.selectedDealerId === "string" ? { selectedDealerId: st.selectedDealerId } : {}),
         ...(st.selectedDay === "Saturday" || st.selectedDay === "Sunday"
@@ -902,9 +903,7 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
 
       if (!competitorQuery && !component) {
         return withSecondaryWorkbench(
-          runDeterministicTurn({ ...input, rider: promptRider }, catalogue),
-          { ...input, rider: promptRider },
-          catalogue
+          runDeterministicTurn({ ...input, rider: promptRider }, catalogue)
         );
       }
 
@@ -932,9 +931,7 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
         displayMessage = compactComparisonCopy(nextRider, top?.name ?? "this lineup", rankedProps.items[1]?.name);
       } else if (matchmakingQuery && displayComponent == null) {
         return withSecondaryWorkbench(
-          runDeterministicTurn({ ...input, rider: promptRider }, catalogue),
-          { ...input, rider: promptRider },
-          catalogue
+          runDeterministicTurn({ ...input, rider: promptRider }, catalogue)
         );
       }
 
@@ -961,14 +958,7 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
         engine,
         activeAgent: competitorQuery ? "competitor_search_agent" : activeAgent,
       };
-      const withDock = withSecondaryWorkbench(adkOutput, input, catalogue);
-      if (adkSecondary?.length) {
-        return {
-          ...withDock,
-          response: { ...withDock.response, secondaryComponents: adkSecondary },
-        };
-      }
-      return withDock;
+      return withSecondaryWorkbench(adkOutput);
     } catch (err) {
       console.warn("[The Garage] ADK multi-agent fallback to deterministic router:", err);
       if (competitorQuery) {
@@ -993,5 +983,5 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
     };
   }
 
-  return withSecondaryWorkbench(runDeterministicTurn(input, catalogue), input, catalogue);
+  return withSecondaryWorkbench(runDeterministicTurn(input, catalogue));
 }

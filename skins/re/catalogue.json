@@ -928,9 +928,9 @@
       "slots": {
         "Saturday": [
           "10:00 AM",
-          "1:30 PM",
-          "3:30 PM",
-          "5:30 PM"
+          "12:00 PM",
+          "2:30 PM",
+          "5:00 PM"
         ],
         "Sunday": [
           "10:30 AM",
@@ -969,7 +969,7 @@
         "self-drive",
         "road trip package"
       ],
-      "reply": "Motorcycle rentals and guided tour packages aren't connected here. I can compare eligible motorcycles for Spiti, fit the 805mm low seat and luggage accessories, estimate Mumbai on-road EMI, or book a test ride slot."
+      "reply": "Motorcycle rentals and guided tour packages aren't connected here. I can compare Mumbai on-road lineup pricing, configure accessories, estimate EMI, or book a weekend test ride."
     },
     {
       "topic": "service_rsa",

@@ -10,6 +10,7 @@ import {
   rankBikesForRider,
   buildHandoffBriefProps,
   computeEmi,
+  computeEmiBreakdown,
   computeOnRoadBreakdown,
 } from "@/lib/catalogue/builders";
 import {
@@ -342,31 +343,36 @@ export function createGarageTools(catalogue: Catalogue) {
       );
 
       let dpPct = Number(readState(st, "downPaymentPct", catalogue.financeRules.defaultDownPaymentPct));
-      if (typeof args.downPaymentPct === "number") {
+      let dpInr: number | undefined;
+      if (typeof args.downPaymentInr === "number") {
+        dpInr = args.downPaymentInr;
+      } else if (typeof args.downPaymentPct === "number") {
         dpPct = Math.min(maxDp, Math.max(0.1, args.downPaymentPct));
-      } else if (typeof args.downPaymentInr === "number" && breakdown.totalOnRoadInr > 0) {
-        dpPct = Math.min(maxDp, Math.max(0.1, args.downPaymentInr / breakdown.totalOnRoadInr));
+        writeState(st, "downPaymentInr", null);
       }
 
       writeState(st, "selectedBikeId", bike.id);
       writeState(st, "downPaymentPct", dpPct);
+      if (typeof dpInr === "number") {
+        writeState(st, "downPaymentInr", dpInr);
+      }
       writeState(st, "tenureMonths", tenure);
 
       const turnToolsEmi = readState<string[]>(st, "turnTools", []);
-      if (turnToolsEmi.includes("configure_miy_build")) {
-        writeState(st, "secondaryComponent", "CalculatorCard");
-      } else {
-        writeState(st, "activeComponent", "CalculatorCard");
-      }
+      writeState(st, "secondaryComponent", null);
+      writeState(st, "activeComponent", "CalculatorCard");
       writeState(st, "turnTools", [...turnToolsEmi, "calculate_emi_plan"]);
 
-      const activeEmi = computeEmi(
-        breakdown.totalOnRoadInr,
-        dpPct,
-        tenure,
-        apr,
-        maxDp
-      );
+      const activeEmi =
+        typeof dpInr === "number"
+          ? computeEmiBreakdown({
+              onRoadInr: breakdown.totalOnRoadInr,
+              downPaymentInr: dpInr,
+              tenureMonths: tenure,
+              aprPercent: apr,
+              maxDownPaymentPct: maxDp,
+            })
+          : computeEmi(breakdown.totalOnRoadInr, dpPct, tenure, apr, maxDp);
 
       const allBikeOptions = buildAllBikeEmiOptions(catalogue, {
         tenureMonths: tenure,

@@ -2,6 +2,7 @@
 
 import { Compass } from "lucide-react";
 import { formatInr } from "@/lib/catalogue/builders";
+import { formatPillionLabel } from "@/lib/formatTitleCase";
 import { SUPPORTED_CITIES } from "@/lib/catalogue/cityPricing";
 import { Catalogue, RiderContext } from "@/lib/schemas/garage";
 
@@ -122,11 +123,11 @@ export function RiderContextPills({
           className="cursor-pointer bg-transparent text-[#f5f5f5] outline-none"
         >
           {!PILLION.includes(rider.pillion) && (
-            <option value={rider.pillion}>{rider.pillion}</option>
+            <option value={rider.pillion}>{formatPillionLabel(rider.pillion)}</option>
           )}
           {PILLION.map((p) => (
             <option key={p} value={p}>
-              {p} pillion
+              {formatPillionLabel(p)}
             </option>
           ))}
         </select>

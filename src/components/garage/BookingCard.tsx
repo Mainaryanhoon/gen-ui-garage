@@ -1,10 +1,12 @@
 "use client";
 
 import { Calendar, Check, Clock, MapPin, Wrench } from "lucide-react";
+import { formatInr } from "@/lib/catalogue/builders";
 import { BookingCardProps } from "@/lib/schemas/garage";
 
 interface Props {
   data: BookingCardProps;
+  financeSummary?: { downPaymentInr: number; monthlyEmiInr: number; tenureMonths: number };
   onSelectDealer: (dealerId: string) => void;
   onSelectDay: (day: "Saturday" | "Sunday") => void;
   onSelectSlot: (slot: string) => void;
@@ -13,6 +15,7 @@ interface Props {
 
 export function BookingCard({
   data,
+  financeSummary,
   onSelectDealer,
   onSelectDay,
   onSelectSlot,
@@ -21,6 +24,7 @@ export function BookingCard({
   const activeDealer =
     data.dealers.find((d) => d.id === data.selectedDealerId) ?? data.dealers[0];
   const slots = activeDealer?.slots[data.selectedDay] ?? [];
+  const slotChosen = Boolean(data.selectedSlot);
 
   return (
     <section aria-labelledby="booking-heading" className="w-full border border-[#292929] bg-[#111111]">
@@ -86,6 +90,19 @@ export function BookingCard({
               <p className="text-[#b3b3b3]">{data.prepSummary}</p>
             </div>
           </div>
+
+          {financeSummary && (
+            <div className="border border-[#242424] bg-[#0d0d0d] p-4 text-xs">
+              <p className="font-bold uppercase tracking-wider text-[#c9c9c9]">
+                Build & EMI (unchanged)
+              </p>
+              <p className="mt-1 font-mono text-[#e5e5e5]">
+                {formatInr(financeSummary.downPaymentInr)} down ·{" "}
+                {formatInr(financeSummary.monthlyEmiInr)}/mo over {financeSummary.tenureMonths}{" "}
+                months
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Day + Time Slots + Confirm */}
@@ -122,7 +139,10 @@ export function BookingCard({
               <span className="block text-[11px] font-bold uppercase tracking-[0.2em] text-[#a3a3a3] mb-2">
                 3. Select Time Slot ({activeDealer?.name})
               </span>
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+              <div
+                className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+                data-testid="booking-slot-pills"
+              >
                 {slots.map((slot) => {
                   const active = data.selectedSlot === slot;
                   return (
@@ -156,17 +176,20 @@ export function BookingCard({
               <div className="text-xs">
                 <p className="font-bold text-[#f5f5f5]">{activeDealer?.name}</p>
                 <p className="font-mono text-[#c2aa67]">
-                  {data.selectedDay} · {data.selectedSlot || slots[0]}
+                  {data.selectedDay}
+                  {slotChosen ? ` · ${data.selectedSlot}` : " · pick a time"}
                 </p>
               </div>
             </div>
 
             <button
               type="button"
+              data-testid="confirm-booking-slot"
+              disabled={!slotChosen}
               onClick={onConfirmBooking}
-              className="bg-[#d52820] px-5 py-3 text-[11px] font-black uppercase tracking-widest text-white hover:bg-[#c0241a] transition-colors cursor-pointer"
+              className="bg-[#d52820] px-5 py-3 text-[11px] font-black uppercase tracking-widest text-white transition-colors enabled:hover:bg-[#c0241a] enabled:cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
             >
-              Confirm Slot & Brief
+              Confirm Test Ride Slot
             </button>
           </div>
         </div>

@@ -19,6 +19,9 @@ interface LegacyChatResponse {
   linkLabel: string;
 }
 
+const ACCESSORY_INTENT_RX =
+  /accessor|accesor|acess|pannier|seat|screen|guard|mirror|peg|kit|fit|customi|config/i;
+
 function parseFinanceIntent(message: string): {
   tenureMonths: number;
   downPaymentInr?: number;
@@ -42,7 +45,7 @@ function parseFinanceIntent(message: string): {
 
   let downPaymentInr: number | undefined;
   const lakhDp = q.match(/(\d+(?:\.\d+)?)\s*(?:l|lac|lakh|lakhs)\b/);
-  if (lakhDp && /(down\s*payment|downpayment|\bdown\b|pay)/.test(q)) {
+  if (lakhDp && /(down\s*payment|downpayment|\bdown\b|emi|finance)/.test(q)) {
     downPaymentInr = Math.round(Number.parseFloat(lakhDp[1]) * 100000);
   }
 
@@ -65,6 +68,14 @@ function quoteBike(catalogue: ReturnType<typeof getCatalogue>, bikeId: string, c
   return { bike, variant, breakdown };
 }
 
+function bikeFromMessage(q: string, catalogue: ReturnType<typeof getCatalogue>) {
+  if (/classic/.test(q)) return quoteBike(catalogue, "classic-350");
+  if (/scram/.test(q)) return quoteBike(catalogue, "scram-440");
+  if (/guerrilla/.test(q)) return quoteBike(catalogue, "guerrilla-450");
+  if (/bear/.test(q)) return quoteBike(catalogue, "bear-650");
+  return quoteBike(catalogue, "himalayan-450");
+}
+
 function deterministicGroundedReply(
   skinId: string,
   message: string,
@@ -77,6 +88,13 @@ function deterministicGroundedReply(
   const scram = quoteBike(catalogue, "scram-440", pricingCity);
   const classic = quoteBike(catalogue, "classic-350", pricingCity);
 
+  if (/offer|discount|deal|promo|scheme|exchange|cashback|festival/i.test(q)) {
+    return {
+      reply: `I don't have live dealership offers, exchange bonuses, or festival schemes connected here yet—your selected ${pricingCity} dealer will confirm any active promotions during your test ride. In the meantime, I can adjust your build, EMI plan, or book your test ride.`,
+      linkLabel: "Open Test Ride Lead Form ↗",
+    };
+  }
+
   if (/(helmet|jacket|glove|apparel|riding gear)/.test(q)) {
     return {
       reply:
@@ -85,18 +103,15 @@ function deterministicGroundedReply(
     };
   }
 
-  if (/(rent|rental|tour package|guided tour)/.test(q)) {
+  if (ACCESSORY_INTENT_RX.test(q)) {
+    const { bike } = bikeFromMessage(q, catalogue);
+    const accs = catalogue.accessories
+      .filter((a) => a.compatible_bike_ids.includes(bike.id))
+      .slice(0, 6);
+    const names = accs.map((a) => a.name).join(", ");
     return {
-      reply:
-        "Rentals and guided tours are not connected here. I can share Mumbai lineup pricing or a test ride request form.",
-      linkLabel: "Open Test Ride Lead Form ↗",
-    };
-  }
-
-  if (/(ktm|triumph|honda|bmw|harley|yamaha|duke)/.test(q)) {
-    return {
-      reply: `This site covers the Mumbai Royal Enfield lineup. The ${himalayan.bike.name} starts at ₹${himalayan.breakdown.totalOnRoadInr.toLocaleString("en-IN")} on-road with ${himalayan.bike.ground_clearance_mm}mm clearance; compare those models on our website:`,
-      linkLabel: "Compare Motorcycles Page ↗",
+      reply: `For the ${bike.name}, Genuine Motorcycle Accessories include ${names}${accs.length >= 6 ? ", and more" : ""} — all compatible with your build. Configure colours, seats, and touring kit on our configurator:`,
+      linkLabel: "Open Make It Yours Configurator ↗",
     };
   }
 
@@ -142,9 +157,23 @@ function deterministicGroundedReply(
     };
   }
 
-  if (/(configure|make it mine|miy|seat|pannier|accessor|colour|color|black|white)/.test(q)) {
+  if (/(ktm|triumph|honda|bmw|harley|yamaha|duke)/.test(q)) {
     return {
-      reply: `Yes, the ${himalayan.bike.name} supports factory colourways and Genuine Motorcycle Accessories including the ${himalayan.bike.min_seat_height_mm}mm Low Ride Seat and touring luggage. You can customize your motorcycle on our configurator page:`,
+      reply: `This site covers the ${pricingCity} Royal Enfield lineup. The ${himalayan.bike.name} starts at ₹${himalayan.breakdown.totalOnRoadInr.toLocaleString("en-IN")} on-road with ${himalayan.bike.ground_clearance_mm}mm clearance; compare those models on our website:`,
+      linkLabel: "Compare Motorcycles Page ↗",
+    };
+  }
+
+  if (/(rent|rental|tour package|guided tour)/.test(q)) {
+    return {
+      reply: `Motorcycle rentals and guided tours aren't connected in this chat. I can compare ${pricingCity} on-road lineup pricing, configure accessories, estimate EMI, or help book a test ride.`,
+      linkLabel: "Open Test Ride Lead Form ↗",
+    };
+  }
+
+  if (/(configure|make it mine|miy|colour|color|black|white)/.test(q)) {
+    return {
+      reply: `Yes, the ${himalayan.bike.name} supports factory colourways and Genuine Motorcycle Accessories including touring luggage and ergonomic seats. You can customize your motorcycle on our configurator page:`,
       linkLabel: "Open Make It Yours Configurator ↗",
     };
   }
@@ -159,7 +188,7 @@ function deterministicGroundedReply(
   }
 
   return {
-    reply: `Based on our ${pricingCity} lineup, the ${himalayan.bike.name} starts at on-road ₹${himalayan.breakdown.totalOnRoadInr.toLocaleString("en-IN")} (${himalayan.bike.ground_clearance_mm}mm clearance, ${himalayan.bike.min_seat_height_mm}mm low seat option) and the ${scram.bike.name} starts at on-road ₹${scram.breakdown.totalOnRoadInr.toLocaleString("en-IN")} (${scram.bike.std_seat_height_mm}mm seat). You can compare full specifications on our website:`,
+    reply: `Based on our ${pricingCity} lineup, the ${himalayan.bike.name} starts at on-road ₹${himalayan.breakdown.totalOnRoadInr.toLocaleString("en-IN")} (${himalayan.bike.ground_clearance_mm}mm clearance) and the ${scram.bike.name} starts at on-road ₹${scram.breakdown.totalOnRoadInr.toLocaleString("en-IN")} (${scram.bike.std_seat_height_mm}mm seat). You can compare full specifications on our website:`,
     linkLabel: "Compare Motorcycles Page ↗",
   };
 }
