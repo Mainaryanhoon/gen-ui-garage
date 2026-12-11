@@ -25,6 +25,7 @@ import {
   buildAccessorySelectionForBike,
   matchVariantForColorQuery,
 } from "@/lib/garage/smartRecommendations";
+import { applyGarageStageGuards, shouldForceCalculatorStage } from "@/lib/garage/stageGuards";
 import {
   AgentResponse,
   Catalogue,
@@ -438,7 +439,7 @@ function runDeterministicTurn(
       nextState.selectedDealerId = d.id;
     }
   }
-  if (lower.includes("sunday")) nextState.selectedDay = "Sunday";
+  if (lower.includes("sunday") || /\bsun\b/.test(lower)) nextState.selectedDay = "Sunday";
   if (lower.includes("saturday") || /\bsat\b/.test(lower)) {
     nextState.selectedDay = "Saturday";
   }
@@ -507,7 +508,9 @@ function runDeterministicTurn(
     emiIntent ||
     /(down\s*payment|downpayment|\bdown\b)/.test(lower)
   ) {
-    const lakhDp = lower.match(/(\d+(?:\.\d+)?)\s*(?:l|lac|lakh|lakhs)\b/);
+    const lakhDp =
+      lower.match(/(\d+(?:\.\d+)?)\s*(?:l|lac|lakh|lakhs)\b/) ??
+      lower.match(/(\d+(?:\.\d+)?)lakh/);
     if (lakhDp) {
       nextState.downPaymentInr = Math.round(Number.parseFloat(lakhDp[1]) * 100000);
     }
@@ -606,7 +609,9 @@ function runDeterministicTurn(
           /(6|six)\s*months?/.test(lower));
       let assistantMessage = `On your ₹${props.breakdown.totalOnRoadInr.toLocaleString("en-IN")} ${props.bikeName} (${props.variantName}) ${nextRider.city} build, ${Math.round(props.downPaymentPct * 100)}% down brings EMI to ₹${props.monthlyEmiInr.toLocaleString("en-IN")}/month over ${props.tenureMonths} months.`;
       if (wantsLineup) {
-        const lakhDp = lower.match(/(\d+(?:\.\d+)?)\s*(?:l|lac|lakh|lakhs)\b/);
+        const lakhDp =
+      lower.match(/(\d+(?:\.\d+)?)\s*(?:l|lac|lakh|lakhs)\b/) ??
+      lower.match(/(\d+(?:\.\d+)?)lakh/);
         const dpInr = lakhDp
           ? Math.round(Number.parseFloat(lakhDp[1]) * 100000)
           : props.downPaymentInr;
@@ -689,6 +694,28 @@ function secondaryComponentsFromAdkState(
   ];
 }
 
+function withStageGuards(
+  output: GarageTurnOutput,
+  input: GarageTurnInput,
+  catalogue: Catalogue,
+  turnTools?: string[]
+): GarageTurnOutput {
+  const applied = applyGarageStageGuards({
+    message: input.message,
+    action: input.action,
+    catalogue,
+    rider: output.nextRider,
+    state: output.nextState,
+    response: output.response,
+    turnTools,
+  });
+  return {
+    ...output,
+    response: applied.response,
+    nextState: applied.state,
+  };
+}
+
 function withSecondaryWorkbench(output: GarageTurnOutput): GarageTurnOutput {
   if (output.response.component === "CalculatorCard") {
     return {
@@ -719,7 +746,11 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
     input.action === "arrival" ||
     input.action === "stage_transition"
   ) {
-    return withSecondaryWorkbench(runDeterministicTurn(input, catalogue));
+    return withStageGuards(
+      withSecondaryWorkbench(runDeterministicTurn(input, catalogue)),
+      input,
+      catalogue
+    );
   }
 
   // 2. Strict deterministic off-script policy guard (never silently falls back to a bike)
@@ -741,8 +772,12 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
   const configish = /\bconfigure\b|\bcolour\b|\bcolor\b|make it |accessor/i.test(input.message);
 
   if (configish && !competitorQuery) {
-    return withSecondaryWorkbench(
-      runDeterministicTurn({ ...input, rider: promptRider }, catalogue)
+    return withStageGuards(
+      withSecondaryWorkbench(
+        runDeterministicTurn({ ...input, rider: promptRider }, catalogue)
+      ),
+      input,
+      catalogue
     );
   }
   if (competitorQuery && !hasLiveModelCredentials()) {
@@ -902,16 +937,33 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
           : "google-adk-gemini";
 
       if (!competitorQuery && !component) {
-        return withSecondaryWorkbench(
-          runDeterministicTurn({ ...input, rider: promptRider }, catalogue)
+        return withStageGuards(
+          withSecondaryWorkbench(
+            runDeterministicTurn({ ...input, rider: promptRider }, catalogue)
+          ),
+          input,
+          catalogue
         );
       }
+
+      const turnTools = Array.isArray(st.turnTools) ? (st.turnTools as string[]) : [];
+      const emiDominant = shouldForceCalculatorStage(input.message, turnTools, {
+        action: input.action,
+      });
 
       let displayMessage = assistantText || `Updated your ${nextRider.city} Garage view for ${activeBike.name}.`;
       let displayProps = hydratedProps;
       let displayComponent = component;
       const configish = /\bconfigure\b|\bcolour\b|\bcolor\b|make it |accessor/i.test(input.message);
-      if (configish) {
+      if (emiDominant) {
+        displayComponent = "CalculatorCard";
+        displayProps = hydrateSurfaceFromState(
+          "CalculatorCard",
+          catalogue,
+          nextRider,
+          nextState
+        );
+      } else if (configish) {
         displayComponent = "ConfigCard";
         displayProps = hydrateSurfaceFromState("ConfigCard", catalogue, nextRider, nextState);
       } else if (
@@ -930,8 +982,12 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
         const top = rankedProps.items[0];
         displayMessage = compactComparisonCopy(nextRider, top?.name ?? "this lineup", rankedProps.items[1]?.name);
       } else if (matchmakingQuery && displayComponent == null) {
-        return withSecondaryWorkbench(
-          runDeterministicTurn({ ...input, rider: promptRider }, catalogue)
+        return withStageGuards(
+          withSecondaryWorkbench(
+            runDeterministicTurn({ ...input, rider: promptRider }, catalogue)
+          ),
+          input,
+          catalogue
         );
       }
 
@@ -958,7 +1014,12 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
         engine,
         activeAgent: competitorQuery ? "competitor_search_agent" : activeAgent,
       };
-      return withSecondaryWorkbench(adkOutput);
+      return withStageGuards(
+        withSecondaryWorkbench(adkOutput),
+        input,
+        catalogue,
+        turnTools
+      );
     } catch (err) {
       console.warn("[The Garage] ADK multi-agent fallback to deterministic router:", err);
       if (competitorQuery) {
@@ -983,5 +1044,9 @@ export async function runGarageTurn(input: GarageTurnInput): Promise<GarageTurnO
     };
   }
 
-  return withSecondaryWorkbench(runDeterministicTurn(input, catalogue));
+  return withStageGuards(
+    withSecondaryWorkbench(runDeterministicTurn(input, catalogue)),
+    input,
+    catalogue
+  );
 }

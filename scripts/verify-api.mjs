@@ -275,6 +275,77 @@ try {
   assert(legacyAccJson.linkLabel.includes('Configurator'), `link must be configurator, got ${legacyAccJson.linkLabel}`);
   console.log('11. /api/legacy-chat Himalayan accessories intent verified');
 
+  const emi12Res = await fetch(`${BASE_URL}/api/garage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: 'api-test-emi-12m-2l',
+      message:
+        'what would be the emi if i intend to give 2lakh in downpayment rest to be covered under 12 months',
+      action: 'prompt',
+    }),
+  });
+  const emi12 = await emi12Res.json();
+  assert(
+    emi12.response.component === 'CalculatorCard',
+    `12m/₹2L EMI prompt must open CalculatorCard, got ${emi12.response.component}`
+  );
+  assert(emi12.nextState.downPaymentInr === 200000, `downPaymentInr must be 200000, got ${emi12.nextState.downPaymentInr}`);
+  assert(emi12.nextState.tenureMonths === 12, `tenure must be 12, got ${emi12.nextState.tenureMonths}`);
+  console.log('12. /api/garage EMI chat auto-stages CalculatorCard (₹2L, 12m) verified');
+
+  const bookSunRes = await fetch(`${BASE_URL}/api/garage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: 'api-test-book-sun-bandra',
+      message: 'done book a slot for sun bandra',
+      action: 'prompt',
+    }),
+  });
+  const bookSun = await bookSunRes.json();
+  assert(
+    bookSun.response.component === 'BookingCard',
+    `Sun Bandra booking must stay on BookingCard, got ${bookSun.response.component}`
+  );
+  assert(bookSun.nextState.selectedSlot === null, 'booking without time must clear selectedSlot');
+  assert(
+    bookSun.response.props?.confirmed === false,
+    'booking without time must not be confirmed'
+  );
+  console.log('13. /api/garage Sun Bandra booking w/o time (no auto confirm) verified');
+
+  const bookInventedRes = await fetch(`${BASE_URL}/api/garage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: 'api-test-book-invented-slot',
+      message: 'done book a slot for sun bandra',
+      action: 'prompt',
+      state: {
+        ...bookSun.nextState,
+        selectedDealerId: 'dealer-b',
+        selectedDay: 'Sunday',
+        selectedSlot: '11:30 AM',
+        bookingReference: 'RE-MUM-B-SUN',
+      },
+    }),
+  });
+  const bookInvented = await bookInventedRes.json();
+  assert(
+    bookInvented.nextState.selectedSlot === null,
+    `LLM-invented slot must be cleared, got ${bookInvented.nextState.selectedSlot}`
+  );
+  assert(
+    !bookInvented.nextState.bookingReference,
+    'invented booking must not keep bookingReference'
+  );
+  assert(
+    bookInvented.response.component === 'BookingCard',
+    `must remain BookingCard awaiting slot, got ${bookInvented.response.component}`
+  );
+  console.log('14. /api/garage strips invented timeSlot without user time verified');
+
   console.log('\nALL API VERIFICATIONS PASSED!');
 } catch (err) {
   console.error(err);

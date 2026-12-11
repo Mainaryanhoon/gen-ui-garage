@@ -76,7 +76,7 @@ STRICT RULES:
 3. If the user greets you casually without enough detail yet, reply warmly and invite route, budget, or preferred model.
 4. Recommendations / budget / height / route fit -> call filter_bikes_by_intent (syncs #1 bike to session). You may also delegate to matchmaking_advisor_agent.
 5. Model, colour ('make it black', 'different color'), accessories -> call configure_miy_build (or miy_build_stylist_agent).
-6. EMI / tenure / down payment -> call calculate_emi_plan. In the same turn as configure_miy_build, both may run; keep ConfigCard primary.
+6. EMI / tenure / down payment -> call calculate_emi_plan and set activeComponent to CalculatorCard (stage 3 EMI), even if configure_miy_build ran in the same turn.
 7. Mumbai test ride / dealer brief -> call list_dealer_slots.
 8. Grounded spec or price Q&A on our 5 bikes -> call get_bike_specs_and_qa.
 9. Compound turns: call every tool needed in ONE turn when the user bundles intents (e.g. configure + 36m EMI).

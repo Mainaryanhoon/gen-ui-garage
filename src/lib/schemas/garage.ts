@@ -292,6 +292,8 @@ export interface BookingCardProps {
   selectedDay: "Saturday" | "Sunday";
   selectedSlot: string | null;
   prepSummary: string;
+  confirmed?: boolean;
+  status?: "awaiting_slot" | "ready";
 }
 
 export interface HandoffBriefProps {

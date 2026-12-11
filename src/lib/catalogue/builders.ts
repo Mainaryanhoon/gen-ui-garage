@@ -782,6 +782,8 @@ export function buildBookingProps(
     selectedDay: state.selectedDay,
     selectedSlot,
     prepSummary: dynamicPrep,
+    confirmed: Boolean(selectedSlot),
+    status: selectedSlot ? "ready" : "awaiting_slot",
   };
 }
 

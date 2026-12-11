@@ -433,8 +433,8 @@ export function createGarageTools(catalogue: Catalogue) {
       const currentSlot = readState<string | null>(st, "selectedSlot", null);
       if (args.slot && slots.includes(args.slot)) {
         writeState(st, "selectedSlot", args.slot);
-      } else if (!currentSlot || !slots.includes(currentSlot)) {
-        writeState(st, "selectedSlot", slots[0] ?? "10:00 AM");
+      } else if (currentSlot && !slots.includes(currentSlot)) {
+        writeState(st, "selectedSlot", null);
       }
 
       const turnToolsBook = readState<string[]>(st, "turnTools", []);
@@ -442,9 +442,8 @@ export function createGarageTools(catalogue: Catalogue) {
         const code = dealer.id.split("-")[1]?.toUpperCase() ?? "A";
         writeState(st, "bookingReference", `RE-MUM-${code}-${day.slice(0, 3).toUpperCase()}`);
         writeState(st, "activeComponent", "HandoffBrief");
-      } else if (turnToolsBook.includes("configure_miy_build")) {
-        writeState(st, "secondaryComponent", "BookingCard");
       } else {
+        writeState(st, "secondaryComponent", null);
         writeState(st, "activeComponent", "BookingCard");
       }
       writeState(st, "turnTools", [...turnToolsBook, "list_dealer_slots"]);

@@ -71,6 +71,10 @@ interface Props {
   onUserActivity?: () => void;
   onBusyChange?: (busy: boolean) => void;
   onRiderChange?: (rider: RiderContext) => void;
+  onStageSurfaceChange?: (payload: {
+    component: ComponentName | null;
+    stageKind?: string;
+  }) => void;
 }
 
 interface StoredSnapshot {
@@ -106,6 +110,7 @@ export function GarageStage({
   onUserActivity,
   onBusyChange,
   onRiderChange,
+  onStageSurfaceChange,
 }: Props) {
   const sessionKey = useMemo(
     () => (initialRider.riderName !== "Rider" ? `handoff_${initialRider.riderName.toLowerCase()}` : "cold_mumbai"),
@@ -164,6 +169,16 @@ export function GarageStage({
       adkSessionSuffix: adkSessionSuffix.current,
     });
   }, [activeAgent, agentResponse, engineUsed, hydratedStorage, rider, sessionKey, sessionState]);
+
+  useEffect(() => {
+    onStageSurfaceChange?.({
+      component: agentResponse.component,
+      stageKind:
+        typeof agentResponse.props?.stageKind === "string"
+          ? agentResponse.props.stageKind
+          : undefined,
+    });
+  }, [agentResponse.component, agentResponse.props, onStageSurfaceChange]);
 
   // Shift + J hidden technical mode shortcut
   useEffect(() => {

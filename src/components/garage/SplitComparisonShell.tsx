@@ -11,10 +11,12 @@ import { safeUuid } from "@/lib/garage/safeId";
 import {
   AgentResponse,
   Catalogue,
+  ComponentName,
   GarageSessionState,
   RiderContext,
   ThemeConfig,
 } from "@/lib/schemas/garage";
+import { journeyStepFromComponent } from "@/lib/garage/stageGuards";
 
 const STEP_PROMPTS: Record<1 | 2 | 3 | 4, string> = {
   1: "I want a bike under 3 lakhs for Mumbai daily + weekend rides",
@@ -72,7 +74,17 @@ export function SplitComparisonShell({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [garageBusy, setGarageBusy] = useState(false);
   const [pricingCity, setPricingCity] = useState(initialRider.city);
+  const [garageComponent, setGarageComponent] = useState<ComponentName | null>(
+    initialResponse.component
+  );
+  const [garageStageKind, setGarageStageKind] = useState<string | undefined>(
+    typeof initialResponse.props?.stageKind === "string"
+      ? initialResponse.props.stageKind
+      : undefined
+  );
   const seq = useRef(0);
+
+  const activeJourneyStep = journeyStepFromComponent(garageComponent, garageStageKind);
 
   const brochureShowcase = useMemo(() => {
     const pickIds = ["himalayan-450", "classic-350", "guerrilla-450"];
@@ -146,6 +158,12 @@ export function SplitComparisonShell({
     setPromptTrigger(null);
     setPromptInput("");
     setResetNonce((n) => n + 1);
+    setGarageComponent(initialResponse.component);
+    setGarageStageKind(
+      typeof initialResponse.props?.stageKind === "string"
+        ? initialResponse.props.stageKind
+        : undefined
+    );
   }
 
   function handleBarSubmit(e: FormEvent) {
@@ -179,16 +197,25 @@ export function SplitComparisonShell({
               [3, "EMI"],
               [4, "Book the Ride"],
             ] as const
-          ).map(([step, label]) => (
-            <button
-              key={step}
-              type="button"
-              onClick={() => runStep(step)}
-              className="border border-transparent px-2 py-1 font-serif text-[12px] text-[#efefec] hover:text-[#d52820] cursor-pointer"
-            >
-              {step}. {label}
-            </button>
-          ))}
+          ).map(([step, label]) => {
+            const isActive = step === activeJourneyStep;
+            return (
+              <button
+                key={step}
+                type="button"
+                onClick={() => runStep(step)}
+                aria-current={isActive ? "step" : undefined}
+                data-testid={`journey-step-${step}`}
+                className={`relative border border-transparent px-2.5 py-1 font-serif text-[12px] transition-all cursor-pointer ${
+                  isActive
+                    ? "text-[#e6c767] drop-shadow-[0_0_8px_rgba(212,175,55,0.45)] after:absolute after:inset-x-1 after:-bottom-1 after:h-[2px] after:rounded-full after:bg-[#d4af37] after:content-['']"
+                    : "text-neutral-500 hover:text-neutral-300"
+                }`}
+              >
+                {step}. {label}
+              </button>
+            );
+          })}
         </nav>
 
         <div className="flex items-center gap-2">
@@ -283,6 +310,10 @@ export function SplitComparisonShell({
               onUserActivity={() => setHasInteracted(true)}
               onBusyChange={setGarageBusy}
               onRiderChange={(next) => setPricingCity(next.city)}
+              onStageSurfaceChange={({ component, stageKind }) => {
+                setGarageComponent(component);
+                setGarageStageKind(stageKind);
+              }}
             />
           </div>
         </section>
