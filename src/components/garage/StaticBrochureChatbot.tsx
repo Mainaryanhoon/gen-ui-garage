@@ -66,7 +66,6 @@ export function StaticBrochureChatbot({
   const [messages, setMessages] = useState<ChatMessage[]>([GREETING]);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState<BrochurePage>("home");
-  const [chatMinimized, setChatMinimized] = useState(false);
   const feedRef = useRef<HTMLDivElement>(null);
   const historyRef = useRef<Array<{ role: "user" | "assistant"; text: string }>>([]);
   const contextRef = useRef(context);
@@ -332,67 +331,59 @@ export function StaticBrochureChatbot({
           )}
         </div>
 
-        <div
-          className={`flex shrink-0 flex-col overflow-hidden border-t border-white/10 bg-[#141414] transition-all ${
-            chatMinimized ? "h-auto" : "h-[170px]"
-          }`}
-        >
-          <div className="flex shrink-0 items-center justify-between border-b border-neutral-800 bg-[#1c1c1c] px-4 py-2">
+        <div className="absolute inset-x-3 bottom-3 z-10 flex max-h-[58%] flex-col overflow-hidden border border-neutral-700 bg-[#161616] shadow-2xl shadow-black/90 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:w-[min(390px,46%)]">
+          <div className="flex shrink-0 items-center justify-between border-b border-neutral-800 bg-[#1e1e1e] px-4 py-2.5">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-6 w-6 items-center justify-center rounded-full border border-neutral-500 bg-neutral-700 font-display text-[11px] font-bold text-neutral-200">
+              <div className="flex h-7 w-7 items-center justify-center rounded-full border border-neutral-500 bg-neutral-700 font-display text-xs font-bold text-neutral-200">
                 CB
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-white">Chatbot</span>
-                <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400">
+              <div>
+                <div className="text-xs font-semibold text-white">Chatbot</div>
+                <div className="flex items-center gap-1 text-[10px] text-emerald-400">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                   Online
-                </span>
+                </div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setChatMinimized((prev) => !prev)}
-              className="cursor-pointer border border-neutral-700 bg-[#141414] px-2 py-0.5 text-[10px] font-medium text-neutral-300 hover:border-neutral-500 hover:text-white"
-            >
-              {chatMinimized ? "Expand" : "Minimize"}
-            </button>
+            <span className="text-[10px] text-neutral-400">Chat</span>
           </div>
 
-          {!chatMinimized && (
-            <div ref={feedRef} className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3 text-xs leading-relaxed">
-              {messages.map((m) => (
-                <div key={m.id} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-                  <div
-                    className={
-                      m.role === "user"
-                        ? "max-w-[88%] rounded-2xl rounded-tr-sm bg-neutral-600 px-3 py-1.5 text-white"
-                        : "max-w-[92%] space-y-1.5 rounded-2xl rounded-tl-sm border border-neutral-700 bg-[#232323] p-2.5 text-neutral-200"
-                    }
-                  >
-                    <p>{m.text}</p>
-                    {m.linkLabel && (
-                      <button
-                        type="button"
-                        onClick={() => goToPage(pageFromLink(m.linkLabel!))}
-                        className="w-full cursor-pointer border border-neutral-600 bg-[#161616] px-2.5 py-1.5 text-left text-[11px] font-medium text-[#e5c76b] transition hover:bg-neutral-800"
-                      >
-                        {m.linkLabel}
-                      </button>
-                    )}
-                  </div>
+          <div ref={feedRef} className="flex-1 space-y-3 overflow-y-auto p-3.5 text-xs leading-relaxed">
+            {messages.map((m) => (
+              <div key={m.id} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+                <div
+                  className={
+                    m.role === "user"
+                      ? "max-w-[88%] rounded-2xl rounded-tr-sm bg-neutral-600 px-3 py-2 text-white"
+                      : "max-w-[92%] space-y-2 rounded-2xl rounded-tl-sm border border-neutral-700 bg-[#232323] p-3 text-neutral-200"
+                  }
+                >
+                  <p>{m.text}</p>
+                  {m.linkLabel && (
+                    <button
+                      type="button"
+                      onClick={() => goToPage(pageFromLink(m.linkLabel!))}
+                      className="w-full cursor-pointer border border-neutral-600 bg-[#161616] px-3 py-2 text-left text-[11px] font-medium text-[#e5c76b] transition hover:bg-neutral-800"
+                    >
+                      {m.linkLabel}
+                    </button>
+                  )}
                 </div>
-              ))}
-              {loading && (
-                <div className="flex justify-start">
-                  <div className="rounded-2xl rounded-tl-sm border border-neutral-700 bg-[#232323] px-3 py-1.5 text-neutral-400">
-                    Typing...
-                  </div>
+              </div>
+            ))}
+            {loading && (
+              <div className="flex justify-start">
+                <div className="rounded-2xl rounded-tl-sm border border-neutral-700 bg-[#232323] px-3 py-2 text-neutral-400">
+                  Typing...
                 </div>
-              )}
-            </div>
-          )}
+              </div>
+            )}
+          </div>
         </div>
+      </div>
+
+      <div className="shrink-0 border-t border-[#262626] bg-[#0c0c0c] px-4 py-2 text-[11px] text-neutral-400">
+        Driven by the shared prompt bar · mock pages stay generic.
       </div>
     </section>
   );

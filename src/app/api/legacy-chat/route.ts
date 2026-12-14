@@ -122,7 +122,9 @@ function detectBikeAndVariantInText(
   const trimmed = text.trim();
   if (!trimmed) return { bikeId: null, variantId: null };
 
-  const explicitBike = detectExplicitBikeMention(trimmed);
+  const explicitBike =
+    detectExplicitBikeMention(trimmed) ??
+    (/\bg[uo]r+[ei]+l+a+\b|\bguerr?illa\b/i.test(trimmed) ? "guerrilla-450" : null);
   if (explicitBike) {
     const bike = catalogue.bikes.find((b) => b.id === explicitBike);
     if (bike) {

@@ -831,7 +831,7 @@ export function GarageStage({
             : "mx-auto max-w-7xl justify-start gap-5 px-4 pt-4 pb-10 sm:px-6"
         }`}
       >
-        {!isDiscovery && (
+        {!(isDiscovery && fullGarage) && (
           <div
             aria-live="polite"
             className={`space-y-1 ${fullGarage && !isDiscovery ? "shrink-0" : ""}`}
@@ -1024,18 +1024,26 @@ export function GarageStage({
         {agentResponse.component === null && isDiscovery && (
           <section
             aria-labelledby="discovery-heading"
-            className={`relative flex flex-col border border-[#292929] bg-[#0b0b0c] ${
+            className={`relative flex min-h-0 flex-1 flex-col overflow-hidden border border-[#292929] bg-[#0b0b0c] ${
               fullGarage
-                ? "p-4 pb-6 sm:p-6"
+                ? "min-h-0 p-4 pb-5 sm:p-6 sm:pb-6"
                 : embedded
-                  ? "p-4 pb-6"
-                  : "p-6 pb-8 sm:p-8"
+                  ? "p-5 pb-14"
+                  : "p-6 pb-20 sm:p-8 sm:pb-20"
             }`}
           >
-            <ArrivalBikeCarousel catalogue={catalogue} className="z-0" hideFooter />
-            <div className="relative z-10 flex flex-col gap-3 pb-2">
+            <ArrivalBikeCarousel catalogue={catalogue} className="z-0" interactiveDots />
             <div
-              className="flex flex-wrap items-start justify-between gap-3 border-b border-[#353535]/70 pb-3 sm:gap-4"
+              className={`relative z-10 flex min-h-0 flex-1 flex-col ${
+                fullGarage ? "justify-between gap-4" : ""
+              }`}
+            >
+            <div
+              className={`flex flex-wrap items-start justify-between gap-3 sm:gap-4 ${
+                fullGarage
+                  ? "border-b border-[#353535]/70 pb-3"
+                  : "mb-4 border-b border-[#353535]/70 pb-5"
+              }`}
             >
               <div className="min-w-0 max-w-3xl flex-1">
                 <p className="re-eyebrow">
@@ -1070,14 +1078,18 @@ export function GarageStage({
               </button>
             </div>
 
-            <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[#a8a8a8]">
+            <p
+              className={`text-[11px] font-medium uppercase tracking-[0.18em] text-[#a8a8a8] ${
+                fullGarage ? "shrink-0" : "mt-6 mb-4"
+              }`}
+            >
               {String(agentResponse.props.promptLabel || theme.copy.emptyPromptHint)}
             </p>
 
             <div
-              className={`grid gap-2.5 ${
+              className={`grid min-h-0 flex-1 gap-3 sm:gap-3.5 ${
                 fullGarage
-                  ? "grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
+                  ? "grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 xl:content-end"
                   : "grid-cols-1 sm:grid-cols-2"
               }`}
             >
@@ -1087,9 +1099,9 @@ export function GarageStage({
                   type="button"
                   disabled={isSending}
                   onClick={() => handleChipClick(option)}
-                  className="group flex min-w-0 items-center justify-between gap-2 border border-[#353535] bg-[#171717]/90 px-4 py-3 text-left backdrop-blur-[2px] transition-colors hover:border-[#c2aa67] hover:bg-[#1a1812] disabled:opacity-50 cursor-pointer"
+                  className="group flex items-center justify-between border border-[#353535] bg-[#171717]/90 px-5 py-4 text-left backdrop-blur-[2px] transition-colors hover:border-[#c2aa67] hover:bg-[#1a1812] disabled:opacity-50 cursor-pointer"
                 >
-                  <span className="font-sans text-xs sm:text-sm text-[#f3f3f0] group-hover:text-[#c2aa67] break-words">
+                  <span className="font-sans text-sm text-[#f3f3f0] group-hover:text-[#c2aa67]">
                     {option}
                   </span>
                   <ArrowRight className="h-4 w-4 shrink-0 text-[#737373] group-hover:text-[#c2aa67]" aria-hidden="true" />
