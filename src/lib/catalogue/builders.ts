@@ -108,6 +108,7 @@ export function createNeutralInitialSessionState(
     bookingReference: null,
     discoveryStep,
     bikeLockedByUser: false,
+    variantLockedByUser: false,
     firstUserPrompt: null,
   };
 }
@@ -130,6 +131,7 @@ export function createInitialSessionState(
     bookingReference: null,
     discoveryStep,
     bikeLockedByUser: false,
+    variantLockedByUser: false,
     firstUserPrompt: null,
   };
 }
@@ -352,12 +354,19 @@ export function syncActiveBuildToTopFit(
     pillion: rider.pillion,
   });
 
+  const keepLockedVariant =
+    state.variantLockedByUser &&
+    state.selectedBikeId === topBike.id &&
+    topBike.variants.some((v) => v.id === state.selectedVariantId);
+
   return {
     ...state,
     rankedBikeIds,
     recommendedBikeId,
     selectedBikeId: topBike.id,
-    selectedVariantId: minVar?.id ?? topBike.variants[0].id,
+    selectedVariantId: keepLockedVariant
+      ? state.selectedVariantId
+      : minVar?.id ?? topBike.variants[0].id,
     selectedAccessoryIds: rec.smartSelectedIds,
   };
 }

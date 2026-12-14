@@ -52,7 +52,7 @@ export async function POST(request: Request) {
 
     const catalogue = getCatalogue(parsed.data.skinId);
     const rider = parsed.data.rider
-      ? { ...createColdRiderContext(catalogue), ...parsed.data.rider, city: catalogue.city }
+      ? { ...createColdRiderContext(catalogue), ...parsed.data.rider }
       : createColdRiderContext(catalogue);
     const state = parsed.data.state ?? createNeutralInitialSessionState(catalogue);
 

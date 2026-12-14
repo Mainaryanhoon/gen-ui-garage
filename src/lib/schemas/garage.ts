@@ -209,6 +209,8 @@ export const GarageSessionStateSchema = z.object({
   recommendedBikeId: z.string().optional(),
   /** Once the rider names or clicks a bike, later LLM turns cannot silently revert it. */
   bikeLockedByUser: z.boolean().optional().default(false),
+  /** Once the rider names or clicks a colour/variant, later turns cannot silently revert it. */
+  variantLockedByUser: z.boolean().optional().default(false),
   firstUserPrompt: z.string().nullable().optional().default(null),
 });
 

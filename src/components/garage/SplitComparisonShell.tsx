@@ -183,13 +183,13 @@ export function SplitComparisonShell({
   const split = view === "split";
 
   return (
-    <div className="relative flex h-dvh min-h-0 flex-col overflow-hidden bg-[#090909] text-[#f3f3f0]">
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#292929] bg-[#111111] px-3 sm:px-[3%]">
+    <div className="relative flex h-dvh min-h-0 min-w-0 flex-col overflow-hidden bg-[#090909] text-[#f3f3f0]">
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#292929] bg-[#111111] px-3 py-2 sm:px-[3%]">
         <div className="shrink-0">
           <BrandMark />
         </div>
 
-        <nav aria-label="Synchronized journey" className="hidden min-w-0 flex-1 items-center justify-center gap-1 sm:flex">
+        <nav aria-label="Synchronized journey" className="hidden min-w-0 flex-1 flex-wrap items-center justify-center gap-1 md:flex">
           {(
             [
               [1, "Arrival"],
@@ -218,7 +218,7 @@ export function SplitComparisonShell({
           })}
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="flex overflow-hidden border border-[#353535]">
             <button
               type="button"
@@ -263,13 +263,13 @@ export function SplitComparisonShell({
       </header>
 
       <div
-        className={`min-h-0 flex-1 overflow-hidden ${
+        className={`min-h-0 min-w-0 flex-1 ${
           split
-            ? "grid h-full grid-cols-1 grid-rows-1 gap-4 p-3 lg:grid-cols-2"
-            : "flex h-full min-h-0 w-full"
+            ? "grid h-full grid-cols-1 auto-rows-[minmax(420px,auto)] gap-4 overflow-y-auto overflow-x-hidden p-3 lg:grid-cols-2 lg:grid-rows-1 lg:overflow-hidden"
+            : "flex h-full min-h-0 min-w-0 w-full overflow-hidden"
         }`}
       >
-        <div className={`h-full min-h-0 min-w-0 overflow-hidden ${split ? "" : "hidden"}`}>
+        <div className={`min-h-[420px] min-w-0 overflow-hidden lg:h-full lg:min-h-0 ${split ? "" : "hidden"}`}>
           <StaticBrochureChatbot
             skinId={catalogue.skinId}
             city={pricingCity}
@@ -282,7 +282,7 @@ export function SplitComparisonShell({
 
         <section
           aria-label="The Garage, 2030"
-          className={`flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#0c0c0c] ${
+          className={`flex min-h-[480px] min-w-0 flex-1 flex-col overflow-hidden bg-[#0c0c0c] lg:h-full lg:min-h-0 ${
             split ? "border border-[#3a3528]" : "w-full border-0"
           }`}
         >
@@ -293,7 +293,7 @@ export function SplitComparisonShell({
               </h2>
             </div>
           )}
-          <div className="min-h-0 flex-1 overflow-hidden">
+          <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
             <GarageStage
               catalogue={catalogue}
               theme={theme}

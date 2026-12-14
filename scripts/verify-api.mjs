@@ -514,6 +514,144 @@ try {
   );
   console.log('17. /api/garage action reset clears session memory');
 
+  // 18. Variant / colour lock: Classic 350 + "black works" stays stealth-black across EMI & Booking
+  const varLockSid = 'variant-lock-test-18';
+  const c350Init = await (
+    await fetch(`${BASE_URL}/api/garage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: varLockSid,
+        message: 'Configure Classic 350',
+        action: 'prompt',
+      }),
+    })
+  ).json();
+  assert(
+    c350Init.nextState.selectedBikeId === 'classic-350',
+    `Expected classic-350, got ${c350Init.nextState.selectedBikeId}`
+  );
+  const blackWorks = await (
+    await fetch(`${BASE_URL}/api/garage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: varLockSid,
+        message: 'black works',
+        action: 'prompt',
+        state: c350Init.nextState,
+      }),
+    })
+  ).json();
+  assert(
+    blackWorks.nextState.selectedVariantId === 'stealth-black',
+    `Expected stealth-black after "black works", got ${blackWorks.nextState.selectedVariantId}`
+  );
+  assert(
+    blackWorks.nextState.variantLockedByUser === true,
+    'variantLockedByUser must be true after "black works"'
+  );
+  const blackEmi = await (
+    await fetch(`${BASE_URL}/api/garage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: varLockSid,
+        message: 'Estimate EMI for 36 months',
+        action: 'prompt',
+        state: blackWorks.nextState,
+      }),
+    })
+  ).json();
+  assert(
+    blackEmi.response.component === 'CalculatorCard',
+    `Expected CalculatorCard, got ${blackEmi.response.component}`
+  );
+  assert(
+    blackEmi.nextState.selectedVariantId === 'stealth-black',
+    `CalculatorCard state must keep stealth-black, got ${blackEmi.nextState.selectedVariantId}`
+  );
+  assert(
+    blackEmi.response.props.variantName === 'Stealth Black',
+    `CalculatorCard props.variantName must be Stealth Black, got ${blackEmi.response.props.variantName}`
+  );
+  const blackBook = await (
+    await fetch(`${BASE_URL}/api/garage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: varLockSid,
+        message: 'Book test ride this Saturday',
+        action: 'prompt',
+        state: blackEmi.nextState,
+      }),
+    })
+  ).json();
+  assert(
+    blackBook.response.component === 'BookingCard',
+    `Expected BookingCard, got ${blackBook.response.component}`
+  );
+  assert(
+    blackBook.nextState.selectedVariantId === 'stealth-black' &&
+      blackBook.response.props.variantName === 'Stealth Black',
+    `BookingCard must keep Stealth Black, got ${blackBook.response.props.variantName}`
+  );
+  console.log('18. Classic 350 + "black works" locks stealth-black across EMI and BookingCard');
+
+  // 19. Header filter changes (city + model) update live pricing and state
+  const puneCalc = await (
+    await fetch(`${BASE_URL}/api/garage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: varLockSid,
+        message: 'Rider context updated',
+        action: 'stage_transition',
+        targetComponent: 'CalculatorCard',
+        rider: { city: 'Pune' },
+        state: blackEmi.nextState,
+      }),
+    })
+  ).json();
+  assert(
+    puneCalc.response.props.breakdown.city === 'Pune',
+    `Expected Pune breakdown city, got ${puneCalc.response.props.breakdown.city}`
+  );
+  assert(
+    puneCalc.nextRider.city === 'Pune',
+    `Expected nextRider.city Pune, got ${puneCalc.nextRider.city}`
+  );
+  const modelSwitch = await (
+    await fetch(`${BASE_URL}/api/garage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: varLockSid,
+        message: 'Switch stage to ConfigCard',
+        action: 'stage_transition',
+        targetComponent: 'ConfigCard',
+        rider: puneCalc.nextRider,
+        state: {
+          ...puneCalc.nextState,
+          selectedBikeId: 'himalayan-450',
+          selectedVariantId: 'hanle-black',
+          bikeLockedByUser: true,
+          variantLockedByUser: false,
+        },
+      }),
+    })
+  ).json();
+  assert(
+    modelSwitch.nextState.selectedBikeId === 'himalayan-450' &&
+      modelSwitch.response.props.bike.id === 'himalayan-450',
+    `Expected himalayan-450 after model filter switch, got ${modelSwitch.nextState.selectedBikeId}`
+  );
+  assert(
+    modelSwitch.response.props.breakdown.city === 'Pune',
+    `Expected Pune pricing preserved on model switch, got ${modelSwitch.response.props.breakdown.city}`
+  );
+  console.log('19. Header filter changes (city & model) update live pricing and state');
+
   console.log('\nALL API VERIFICATIONS PASSED!');
 } catch (err) {
   console.error(err);

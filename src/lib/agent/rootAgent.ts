@@ -29,8 +29,11 @@ import {
 import {
   applyGarageStageGuards,
   applyResolvedBikeToState,
+  BOOKING_INTENT_RE,
+  detectExplicitVariantMention,
   formatActiveSessionMemoryBlock,
   resolveAuthoritativeBikeId,
+  resolveAuthoritativeVariantId,
   shouldForceCalculatorStage,
 } from "@/lib/garage/stageGuards";
 import type { ClientMemoryPayload } from "@/lib/garage/clientMemory";
@@ -402,6 +405,7 @@ function runDeterministicTurn(
       if (nextState.selectedBikeId !== bike.id) {
         nextState.selectedBikeId = bike.id;
         nextState.selectedVariantId = bike.variants[0].id;
+        nextState.variantLockedByUser = false;
         const rec = buildAccessorySelectionForBike({
           bike,
           accessories: catalogue.accessories,
@@ -422,6 +426,7 @@ function runDeterministicTurn(
   const colorMatch = matchVariantForColorQuery(activeBike, input.message, nextState.selectedVariantId);
   if (colorMatch.matchedByKeyword) {
     nextState.selectedVariantId = colorMatch.variant.id;
+    nextState.variantLockedByUser = true;
   }
 
   // Accessory toggles
@@ -724,6 +729,7 @@ function withStageGuards(
     response: output.response,
     turnTools,
     priorLockedBikeId: input.state.bikeLockedByUser ? input.state.selectedBikeId : null,
+    priorLockedVariantId: input.state.variantLockedByUser ? input.state.selectedVariantId : null,
   });
   writeServerSessionMemory(input.sessionId, {
     firstUserPrompt: applied.state.firstUserPrompt ?? null,
@@ -767,16 +773,26 @@ function hydrateTurnInput(input: GarageTurnInput): GarageTurnInput {
       ...cached.state,
       ...input.state,
       bikeLockedByUser: input.state.bikeLockedByUser || cached.state.bikeLockedByUser,
+      variantLockedByUser: input.state.variantLockedByUser || cached.state.variantLockedByUser,
       firstUserPrompt: input.state.firstUserPrompt ?? cached.state.firstUserPrompt,
       selectedBikeId: input.state.bikeLockedByUser
         ? input.state.selectedBikeId
         : cached.state.bikeLockedByUser
           ? cached.state.selectedBikeId
           : input.state.selectedBikeId,
+      selectedVariantId: input.state.variantLockedByUser
+        ? input.state.selectedVariantId
+        : cached.state.variantLockedByUser
+          ? cached.state.selectedVariantId
+          : input.state.selectedVariantId,
     };
     rider = { ...cached.rider, ...input.rider };
   }
   const overlaid = overlayClientMemoryOnState(state, rider, input.clientMemory);
+  const effectiveRider =
+    input.action === "stage_transition"
+      ? { ...overlaid.rider, ...input.rider }
+      : overlaid.rider;
   const firstFromClient = input.clientMemory?.firstUserPrompt ?? input.clientMemory?.authoritativeState?.firstUserPrompt;
   let firstUserPrompt = overlaid.state.firstUserPrompt ?? firstFromClient ?? null;
   if (!firstUserPrompt && input.action === "prompt" && input.message.trim()) {
@@ -789,10 +805,23 @@ function hydrateTurnInput(input: GarageTurnInput): GarageTurnInput {
   });
   const catalogue = getCatalogue(input.skinId ?? "re");
   const pinned = applyResolvedBikeToState(catalogue, overlaid.state, lock);
+  const pinnedVariant = resolveAuthoritativeVariantId({
+    catalogue,
+    bikeId: pinned.selectedBikeId,
+    userMessage: input.message,
+    switchedBike: lock.switched,
+    lockedVariantId: pinned.variantLockedByUser ? pinned.selectedVariantId : null,
+    currentVariantId: pinned.selectedVariantId,
+  });
   return {
     ...input,
-    rider: overlaid.rider,
-    state: { ...pinned, firstUserPrompt },
+    rider: effectiveRider,
+    state: {
+      ...pinned,
+      selectedVariantId: pinnedVariant.variantId,
+      variantLockedByUser: pinnedVariant.lockedByUser,
+      firstUserPrompt,
+    },
   };
 }
 
@@ -842,7 +871,16 @@ export async function runGarageTurn(rawInput: GarageTurnInput): Promise<GarageTu
   const promptRider = parsedPromptRider;
   const matchmakingQuery = isShowroomMatchmakingQuery(input.message);
   const competitorQuery = isCompetitorCompareQuery(input.message) && !matchmakingQuery;
-  const configish = /\bconfigure\b|\bcolour\b|\bcolor\b|make it |accessor/i.test(input.message);
+  const explicitVariantMention = detectExplicitVariantMention(
+    input.message,
+    input.state.selectedBikeId,
+    catalogue
+  );
+  const configish =
+    (Boolean(explicitVariantMention) &&
+      !shouldForceCalculatorStage(input.message, undefined, { action: input.action }) &&
+      !BOOKING_INTENT_RE.test(input.message)) ||
+    /\bconfigure\b|\bcolour\b|\bcolor\b|make it |accessor/i.test(input.message);
 
   if (configish && !competitorQuery) {
     return withStageGuards(
@@ -872,11 +910,15 @@ export async function runGarageTurn(rawInput: GarageTurnInput): Promise<GarageTu
 
       const memoryBike =
         catalogue.bikes.find((b) => b.id === input.state.selectedBikeId) ?? catalogue.bikes[0];
+      const memoryVariant =
+        memoryBike.variants.find((v) => v.id === input.state.selectedVariantId) ??
+        memoryBike.variants[0];
       const sessionMemoryBlock = formatActiveSessionMemoryBlock({
         firstUserPrompt: input.state.firstUserPrompt ?? null,
         state: input.state,
         rider: promptRider,
         bikeName: memoryBike.name,
+        variantName: memoryVariant?.name,
         turnSummaries: input.clientMemory?.turnSummaries,
       });
 
@@ -892,6 +934,7 @@ export async function runGarageTurn(rawInput: GarageTurnInput): Promise<GarageTu
         selectedSlot: input.state.selectedSlot,
         bookingReference: input.state.bookingReference,
         bikeLockedByUser: Boolean(input.state.bikeLockedByUser),
+        variantLockedByUser: Boolean(input.state.variantLockedByUser),
         firstUserPrompt: input.state.firstUserPrompt ?? null,
         budgetOnRoadInr: promptRider.budgetOnRoadInr,
         city: promptRider.city,
@@ -966,7 +1009,9 @@ export async function runGarageTurn(rawInput: GarageTurnInput): Promise<GarageTu
         ...input.state,
         discoveryStep: 0,
         ...(typeof st.selectedBikeId === "string" ? { selectedBikeId: st.selectedBikeId } : {}),
-        ...(typeof st.selectedVariantId === "string" ? { selectedVariantId: st.selectedVariantId } : {}),
+        ...(typeof st.selectedVariantId === "string" && !input.state.variantLockedByUser
+          ? { selectedVariantId: st.selectedVariantId }
+          : {}),
         ...(Array.isArray(st.selectedAccessoryIds)
           ? { selectedAccessoryIds: st.selectedAccessoryIds as string[] }
           : {}),
@@ -987,6 +1032,7 @@ export async function runGarageTurn(rawInput: GarageTurnInput): Promise<GarageTu
           ? { recommendedBikeId: st.recommendedBikeId }
           : {}),
         bikeLockedByUser: Boolean(input.state.bikeLockedByUser),
+        variantLockedByUser: Boolean(input.state.variantLockedByUser),
         firstUserPrompt: input.state.firstUserPrompt ?? null,
       };
 
@@ -1045,7 +1091,16 @@ export async function runGarageTurn(rawInput: GarageTurnInput): Promise<GarageTu
       let displayMessage = assistantText || `Updated your ${nextRider.city} Garage view for ${activeBike.name}.`;
       let displayProps = hydratedProps;
       let displayComponent = component;
-      const configish = /\bconfigure\b|\bcolour\b|\bcolor\b|make it |accessor/i.test(input.message);
+      const explicitVariantMention = detectExplicitVariantMention(
+    input.message,
+    input.state.selectedBikeId,
+    catalogue
+  );
+  const configish =
+    (Boolean(explicitVariantMention) &&
+      !shouldForceCalculatorStage(input.message, undefined, { action: input.action }) &&
+      !BOOKING_INTENT_RE.test(input.message)) ||
+    /\bconfigure\b|\bcolour\b|\bcolor\b|make it |accessor/i.test(input.message);
       if (emiDominant) {
         displayComponent = "CalculatorCard";
         displayProps = hydrateSurfaceFromState(

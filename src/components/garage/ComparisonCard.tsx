@@ -120,7 +120,7 @@ export function ComparisonCard({
           return (
             <article
               key={item.bikeId}
-              className={`group relative flex flex-col justify-between border transition-all duration-200 ${
+              className={`group relative flex min-w-0 flex-col justify-between border transition-all duration-200 ${
                 item.recommended
                   ? "border-[#c2aa67] bg-[linear-gradient(160deg,_#1a1710_0%,_#111111_100%)] shadow-[0_0_0_1px_#35332d]"
                   : isSelected
@@ -203,7 +203,7 @@ export function ComparisonCard({
                     </div>
                   </div>
 
-                  <dl className="mt-3 grid grid-cols-4 gap-1.5 border-y border-[#242424] py-2.5 text-center">
+                  <dl className="mt-3 grid grid-cols-4 gap-1.5 overflow-x-auto border-y border-[#242424] py-2.5 text-center">
                     <div className="bg-[#0e0e0e] px-1 py-1.5">
                       <dt className="text-[10px] font-bold uppercase tracking-widest text-[#737373]">
                         Engine

@@ -34,7 +34,7 @@ export function RiderContextPills({
   onSelectBike,
 }: Props) {
   return (
-    <div className="flex flex-nowrap items-center gap-2 overflow-x-auto text-xs text-[#b3b3b3] whitespace-nowrap">
+    <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-[#b3b3b3]">
       <span className="inline-flex items-center gap-1 font-semibold uppercase tracking-wider text-[#c2aa67]">
         <Compass className="h-3.5 w-3.5" aria-hidden="true" />
         {rider.riderName === "Rider" ? `${rider.city} Showroom` : rider.riderName}

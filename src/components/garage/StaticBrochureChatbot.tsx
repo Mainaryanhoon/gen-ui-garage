@@ -162,10 +162,10 @@ export function StaticBrochureChatbot({
   return (
     <section
       aria-label="A chatbot on today's website"
-      className="flex h-full min-h-0 flex-col overflow-hidden border border-[#262626] bg-[#141414] shadow-2xl"
+      className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden border border-[#262626] bg-[#141414] shadow-2xl"
     >
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#0b0b0b]">
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#0b0b0b]">
+        <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overflow-x-auto p-4">
           <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
             <button
               type="button"

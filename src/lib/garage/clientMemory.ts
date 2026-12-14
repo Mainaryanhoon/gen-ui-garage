@@ -5,6 +5,7 @@ export const AuthoritativeSessionStateSchema = z.object({
   selectedBikeId: z.string().nullable().optional(),
   bikeLockedByUser: z.boolean().optional(),
   selectedVariantId: z.string().nullable().optional(),
+  variantLockedByUser: z.boolean().optional(),
   selectedAccessoryIds: z.array(z.string()).optional(),
   city: z.string().optional(),
   downPaymentInr: z.number().nullable().optional(),
@@ -39,6 +40,7 @@ export type AuthoritativeSessionState = {
   selectedBikeId: string | null;
   bikeLockedByUser: boolean;
   selectedVariantId: string | null;
+  variantLockedByUser?: boolean;
   selectedAccessoryIds: string[];
   city: string;
   downPaymentInr: number | null;

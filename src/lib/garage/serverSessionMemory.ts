@@ -39,6 +39,7 @@ export function overlayClientMemoryOnState(
     selectedVariantId: a.selectedVariantId || state.selectedVariantId,
     selectedAccessoryIds: a.selectedAccessoryIds ?? state.selectedAccessoryIds,
     bikeLockedByUser: a.bikeLockedByUser ?? state.bikeLockedByUser,
+    variantLockedByUser: a.variantLockedByUser ?? state.variantLockedByUser,
     downPaymentInr:
       a.downPaymentInr !== undefined ? a.downPaymentInr : state.downPaymentInr,
     tenureMonths: a.tenureMonths ?? state.tenureMonths,

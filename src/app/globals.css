@@ -242,3 +242,27 @@ dialog.re-tech-dialog::backdrop {
     border-color: ButtonText;
   }
 }
+
+/* Subtle dark scrollbars matching Royal Enfield dark UI */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #262626 #0d0d0f;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: #0d0d0f;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #262626;
+  border-radius: 3px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #3a3a3a;
+}

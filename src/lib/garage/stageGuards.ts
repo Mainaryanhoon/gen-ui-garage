@@ -4,6 +4,8 @@ import {
   buildConfigProps,
   buildHandoffBriefProps,
 } from "@/lib/catalogue/builders";
+import { matchVariantForColorQuery } from "@/lib/garage/smartRecommendations";
+import reCatalogueJson from "../../../skins/re/catalogue.json";
 import {
   AgentResponse,
   Catalogue,
@@ -102,6 +104,7 @@ export function applyGarageStageGuards(input: {
   turnTools?: string[];
   explicitActionBikeId?: string | null;
   priorLockedBikeId?: string | null;
+  priorLockedVariantId?: string | null;
 }): { response: AgentResponse; state: GarageSessionState } {
   let { response, state } = input;
   const turnTools = input.turnTools ?? [];
@@ -115,6 +118,22 @@ export function applyGarageStageGuards(input: {
     llmBikeId: state.selectedBikeId,
   });
   state = applyResolvedBikeToState(input.catalogue, state, resolved);
+
+  const resolvedVariant = resolveAuthoritativeVariantId({
+    catalogue: input.catalogue,
+    bikeId: state.selectedBikeId,
+    userMessage: input.message,
+    switchedBike: resolved.switched,
+    lockedVariantId:
+      input.priorLockedVariantId ??
+      (state.variantLockedByUser ? state.selectedVariantId : null),
+    currentVariantId: state.selectedVariantId,
+  });
+  state = {
+    ...state,
+    selectedVariantId: resolvedVariant.variantId,
+    variantLockedByUser: resolvedVariant.lockedByUser,
+  };
 
   if (shouldForceCalculatorStage(input.message, turnTools, { action: input.action })) {
     const calcProps = buildCalculatorProps(input.catalogue, input.rider, state);
@@ -266,9 +285,74 @@ export function applyResolvedBikeToState(
     ...state,
     selectedBikeId: bike.id,
     selectedVariantId: variantStillValid ? state.selectedVariantId : bike.variants[0].id,
+    variantLockedByUser: resolved.switched ? false : Boolean(state.variantLockedByUser),
     selectedAccessoryIds: accessories,
     bikeLockedByUser: resolved.lockedByUser || state.bikeLockedByUser,
   };
+}
+
+const VARIANT_KEYWORD_RE =
+  /\b(black|stealth|white|red|redditch|halcyon|gunmetal|chrome|emerald|medallion|bronze|sand|slate|blue|green|silver|grey|gray|gold|golden|orange|brown|hanle|kamet|kaza|mana|force|teal|trail|apex|twilight|shadow|ash|peix|smoke|brava|boardwalk|honey|gorkha|commando|madras|signature|gun|dark)\b/i;
+
+export function detectExplicitVariantMention(
+  message: string,
+  bikeId: string,
+  catalogue?: Catalogue
+): string | null {
+  const cat = catalogue ?? (reCatalogueJson as unknown as Catalogue);
+  const bike = cat.bikes.find((b) => b.id === bikeId);
+  if (!bike || !message.trim()) return null;
+
+  const q = message.toLowerCase();
+  const hasKeyword = VARIANT_KEYWORD_RE.test(q);
+  const hasDirectName = bike.variants.some((v) => {
+    const vName = v.name.toLowerCase();
+    const vId = v.id.toLowerCase().replace(/-/g, " ");
+    return q.includes(vName) || (vId.length > 2 && q.includes(vId));
+  });
+
+  if (!hasKeyword && !hasDirectName) return null;
+
+  const matched = matchVariantForColorQuery(bike, message);
+  return matched.matchedByKeyword ? matched.variant.id : null;
+}
+
+export function resolveAuthoritativeVariantId(params: {
+  catalogue: Catalogue;
+  bikeId: string;
+  userMessage: string;
+  switchedBike: boolean;
+  lockedVariantId?: string | null;
+  currentVariantId?: string | null;
+}): { variantId: string; lockedByUser: boolean } {
+  const bike =
+    params.catalogue.bikes.find((b) => b.id === params.bikeId) ??
+    params.catalogue.bikes[0];
+  const isValid = (id?: string | null): id is string =>
+    Boolean(id && bike.variants.some((v) => v.id === id));
+
+  const mentioned = detectExplicitVariantMention(
+    params.userMessage,
+    bike.id,
+    params.catalogue
+  );
+  if (mentioned && isValid(mentioned)) {
+    return { variantId: mentioned, lockedByUser: true };
+  }
+
+  if (params.switchedBike) {
+    return { variantId: bike.variants[0].id, lockedByUser: false };
+  }
+
+  if (isValid(params.lockedVariantId)) {
+    return { variantId: params.lockedVariantId, lockedByUser: true };
+  }
+
+  if (isValid(params.currentVariantId)) {
+    return { variantId: params.currentVariantId, lockedByUser: false };
+  }
+
+  return { variantId: bike.variants[0].id, lockedByUser: false };
 }
 
 export function snapshotLabelForStage(
@@ -294,18 +378,25 @@ export function formatActiveSessionMemoryBlock(params: {
   state: GarageSessionState;
   rider: RiderContext;
   bikeName?: string;
+  variantName?: string;
   turnSummaries?: string[];
 }): string {
   const lock = params.state.bikeLockedByUser
     ? `LOCKED BIKE: ${params.state.selectedBikeId}${params.bikeName ? ` (${params.bikeName})` : ""} — do not pass a different bikeId unless the user names another catalogue motorcycle.`
     : `Selected bike (unlocked): ${params.state.selectedBikeId}`;
+  const variantLabel = params.variantName
+    ? `${params.variantName} (${params.state.selectedVariantId})`
+    : params.state.selectedVariantId;
+  const variantLine = params.state.variantLockedByUser
+    ? `LOCKED COLOUR / VARIANT: ${variantLabel} — keep this exact colour in your reply and tool calls unless the user picks another colour or switches bikes.`
+    : `Variant: ${variantLabel}`;
   const summaries = params.turnSummaries?.length
     ? `Recent stages: ${params.turnSummaries.join(" → ")}`
     : "";
   return `[ACTIVE SESSION MEMORY]
 First ask: ${params.firstUserPrompt ?? "(none yet)"}
 ${lock}
-Variant: ${params.state.selectedVariantId}
+${variantLine}
 Accessories: ${params.state.selectedAccessoryIds.join(", ") || "none"}
 City: ${params.rider.city}
 EMI: downPaymentInr=${params.state.downPaymentInr ?? "pct"} tenure=${params.state.tenureMonths}m

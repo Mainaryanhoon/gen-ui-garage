@@ -55,15 +55,16 @@ export function matchVariantForColorQuery(
     }
   }
 
-  // 2. Colour family matching ("black", "dark", "white", "blue", "red", "green", "brown", "grey")
+  // 2. Colour family matching ("black", "dark", "white", "blue", "red", "green", "brown", "grey", "gold", "silver")
   const colourFamilies: Array<{ words: string[]; hints: string[] }> = [
     { words: ["black", "dark", "stealth", "hanle", "mana"], hints: ["black", "stealth", "hanle", "mana", "dark"] },
     { words: ["white", "kamet", "boardwalk", "signature"], hints: ["white", "kamet", "boardwalk", "signature"] },
-    { words: ["blue", "twilight", "brava", "force blue", "slate poppy"], hints: ["blue", "twilight", "brava", "poppy"] },
+    { words: ["blue", "twilight", "brava", "force blue", "slate", "poppy", "teal"], hints: ["blue", "twilight", "brava", "slate", "poppy", "teal"] },
     { words: ["red", "apex red", "madras", "redditch", "two four nine"], hints: ["red", "madras", "redditch", "four nine"] },
-    { words: ["green", "trail green", "apex green", "gorkha", "emerald"], hints: ["green", "gorkha", "emerald"] },
-    { words: ["brown", "kaza", "bronze", "peix", "golden", "sand"], hints: ["brown", "kaza", "bronze", "peix", "golden", "sand"] },
-    { words: ["grey", "gray", "force grey", "gun grey", "smoke", "silver", "ash"], hints: ["grey", "gray", "smoke", "silver", "ash", "slate"] },
+    { words: ["green", "trail green", "apex green", "gorkha", "emerald", "halcyon"], hints: ["green", "gorkha", "emerald", "halcyon"] },
+    { words: ["brown", "kaza", "bronze", "medallion", "peix", "sand", "commando"], hints: ["brown", "kaza", "bronze", "medallion", "peix", "sand", "commando"] },
+    { words: ["gold", "golden", "honey", "wild honey", "orange"], hints: ["gold", "golden", "honey", "orange"] },
+    { words: ["grey", "gray", "force grey", "gun", "gunmetal", "smoke", "silver", "chrome", "ash", "shadow"], hints: ["grey", "gray", "gun", "smoke", "silver", "chrome", "ash", "shadow"] },
   ];
 
   for (const fam of colourFamilies) {

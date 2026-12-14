@@ -152,6 +152,7 @@ export function GarageStage({
       selectedBikeId: nextState.selectedBikeId,
       bikeLockedByUser: Boolean(nextState.bikeLockedByUser),
       selectedVariantId: nextState.selectedVariantId,
+      variantLockedByUser: Boolean(nextState.variantLockedByUser),
       selectedAccessoryIds: nextState.selectedAccessoryIds,
       city: nextRider.city,
       downPaymentInr: nextState.downPaymentInr ?? null,
@@ -262,10 +263,15 @@ export function GarageStage({
             targetComponent: payload.targetComponent,
             rider: liveRider,
             state: liveState,
-            clientMemory: memory.clientMemory ?? {
-              firstUserPrompt: liveState.firstUserPrompt ?? null,
+            clientMemory: {
+              ...(memory.clientMemory ?? {}),
+              firstUserPrompt:
+                liveState.firstUserPrompt ?? memory.clientMemory?.firstUserPrompt ?? null,
               turnSummaries: memory.turnSummaries,
-              authoritativeState: toAuthoritativeState(liveState, liveRider),
+              authoritativeState: {
+                ...(memory.clientMemory?.authoritativeState ?? {}),
+                ...toAuthoritativeState(liveState, liveRider),
+              },
             },
           }),
         });
@@ -499,6 +505,7 @@ export function GarageStage({
         target.authoritativeState.selectedVariantId || sessionState.selectedVariantId,
       selectedAccessoryIds: target.authoritativeState.selectedAccessoryIds,
       bikeLockedByUser: target.authoritativeState.bikeLockedByUser,
+      variantLockedByUser: Boolean(target.authoritativeState.variantLockedByUser),
       downPaymentInr: target.authoritativeState.downPaymentInr,
       tenureMonths: target.authoritativeState.tenureMonths,
       firstUserPrompt: target.authoritativeState.firstUserPrompt,
@@ -507,6 +514,12 @@ export function GarageStage({
         target.authoritativeState.booking?.selectedDay === "Sunday" ? "Sunday" : "Saturday",
       selectedSlot: target.authoritativeState.booking?.selectedSlot ?? null,
     };
+    const restoredRider: RiderContext = {
+      ...rider,
+      ...(target.authoritativeState.city ? { city: target.authoritativeState.city } : {}),
+      ...(target.authoritativeState.riderProfile ?? {}),
+    };
+    setRider(restoredRider);
     setSessionState(restored);
     const restoredComponent =
       target.component === "DiscoveryCard" || target.component === "null"
@@ -531,6 +544,7 @@ export function GarageStage({
       action: "stage_transition",
       targetComponent: targetComp,
       nextState: restored,
+      nextRider: restoredRider,
     });
   }
 
@@ -552,15 +566,26 @@ export function GarageStage({
   function handleSelectBike(bikeId: string) {
     const bike = catalogue.bikes.find((b) => b.id === bikeId);
     if (!bike) return;
+    const compatibleAccs = sessionState.selectedAccessoryIds.filter((id) =>
+      catalogue.accessories.some(
+        (a) => a.id === id && a.compatible_bike_ids.includes(bike.id)
+      )
+    );
     const nextState: GarageSessionState = {
       ...sessionState,
+      discoveryStep: 0,
       selectedBikeId: bike.id,
       selectedVariantId: bike.variants[0].id,
-      selectedAccessoryIds: [],
+      selectedAccessoryIds: compatibleAccs,
       bikeLockedByUser: true,
+      variantLockedByUser: false,
     };
     setSessionState(nextState);
-    handleTransition("ConfigCard", nextState);
+    const target: ComponentName =
+      agentResponse.component && agentResponse.component !== "ComparisonCard"
+        ? agentResponse.component
+        : "ConfigCard";
+    handleTransition(target, nextState);
   }
 
   function handleLockWeekend() {
@@ -675,7 +700,7 @@ export function GarageStage({
 
   return (
     <div
-      className={`relative flex flex-col bg-[#090909] text-[#f3f3f0] ${
+      className={`relative flex min-w-0 flex-col bg-[#090909] text-[#f3f3f0] ${
         embedded ? "h-full min-h-0 overflow-hidden" : "min-h-dvh"
       }`}
     >
@@ -724,13 +749,13 @@ export function GarageStage({
           </div>
         )}
 
-        <div className={embedded ? "shrink-0 bg-[#0e0e0e]" : "border-t border-[#292929] bg-[#0e0e0e]"}>
+        <div className={embedded ? "min-w-0 shrink-0 bg-[#0e0e0e]" : "min-w-0 border-t border-[#292929] bg-[#0e0e0e]"}>
           <div
-            className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6 ${
+            className={`flex min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6 ${
               embedded ? "w-full" : "mx-auto max-w-7xl"
             }`}
           >
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#b3b3b3]">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#b3b3b3]">
               <RiderContextPills
                 rider={rider}
                 catalogue={catalogue}
@@ -773,16 +798,12 @@ export function GarageStage({
 
       {/* Main Morphing Stage */}
       <main
-        className={`flex w-full min-h-0 flex-1 flex-col ${
+        className={`flex w-full min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-auto ${
           embedded
             ? fullGarage
-              ? `min-h-0 flex-1 gap-1 px-3 py-1 sm:px-5 sm:py-2 ${
-                  isDiscovery ? "overflow-hidden" : "overflow-y-auto"
-                }`
-              : `justify-stretch gap-2 px-4 py-2 sm:px-6 ${
-                  isDiscovery ? "overflow-hidden" : "overflow-y-auto"
-                }`
-            : "mx-auto max-w-7xl justify-center gap-5 overflow-y-auto px-4 py-6 sm:px-6"
+              ? "gap-2 px-3 pt-4 pb-10 sm:px-5"
+              : "justify-stretch gap-2 px-4 pt-4 pb-10 sm:px-6"
+            : "mx-auto max-w-7xl justify-start gap-5 px-4 pt-4 pb-10 sm:px-6"
         }`}
       >
         {!(isDiscovery && fullGarage) && (
@@ -840,6 +861,7 @@ export function GarageStage({
                 selectedVariantId: bike.variants[0].id,
                 selectedAccessoryIds: rec.smartSelectedIds,
                 bikeLockedByUser: true,
+                variantLockedByUser: false,
               };
               onMirrorToLegacyChat?.({
                 userText: "Can I configure this bike with accessories?",
@@ -854,6 +876,7 @@ export function GarageStage({
                 selectedBikeId: bike.id,
                 selectedVariantId: bike.variants[0].id,
                 bikeLockedByUser: true,
+                variantLockedByUser: false,
               };
               onMirrorToLegacyChat?.({
                 userText: "Book a test ride this Saturday in Mumbai",
@@ -872,7 +895,11 @@ export function GarageStage({
             riderHeight={rider.riderHeight}
             onSelectVariant={(variantId) => {
               updateLocalStage(
-                (prev) => ({ ...prev, selectedVariantId: variantId }),
+                (prev) => ({
+                  ...prev,
+                  selectedVariantId: variantId,
+                  variantLockedByUser: true,
+                }),
                 "ConfigCard"
               );
             }}
