@@ -11,6 +11,7 @@ interface Props {
   onSlideChange?: (index: number) => void;
   /** Allow dot navigation (foreground); backdrop stays pointer-events-none on images */
   interactiveDots?: boolean;
+  hideFooter?: boolean;
 }
 
 export function ArrivalBikeCarousel({
@@ -18,6 +19,7 @@ export function ArrivalBikeCarousel({
   className = "",
   onSlideChange,
   interactiveDots = false,
+  hideFooter = false,
 }: Props) {
   const bikes = catalogue.bikes;
   const [index, setIndex] = useState(0);
@@ -73,11 +75,12 @@ export function ArrivalBikeCarousel({
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_70%_80%,rgba(194,170,103,0.14)_0%,transparent_50%)]" />
       </div>
 
-      <div
-        className={`absolute inset-x-0 bottom-0 z-[2] flex items-center justify-between border-t border-[#353535]/50 px-1 pt-3 ${
-          interactiveDots ? "pointer-events-auto" : "pointer-events-none"
-        }`}
-      >
+      {!hideFooter && (
+        <div
+          className={`absolute inset-x-0 bottom-0 z-[2] flex items-center justify-between border-t border-[#353535]/50 px-1 pt-3 ${
+            interactiveDots ? "pointer-events-auto" : "pointer-events-none"
+          }`}
+        >
         <span className="text-xs text-[#a8a8a8]">
           Showroom Spotlight:{" "}
           <strong className="font-medium text-[#f3f3f0]">{active?.name}</strong>
@@ -97,6 +100,7 @@ export function ArrivalBikeCarousel({
           ))}
         </div>
       </div>
+      )}
     </div>
   );
 }

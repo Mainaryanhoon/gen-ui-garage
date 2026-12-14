@@ -32,18 +32,18 @@ export function IntentDock({
 
   return (
     <div
-      className={`z-20 w-full border border-[#353535] bg-[#121212]/90 px-3 py-2.5 shadow-2xl backdrop-blur-xl ${
+      className={`z-20 w-full border border-[#353535] bg-[#121212]/90 px-3 py-2 shadow-2xl backdrop-blur-xl ${
         shell ? "mx-auto max-w-6xl" : "sticky bottom-4 mx-auto max-w-3xl"
       } ${isSending ? "re-brass-pulse" : ""}`}
     >
       {chips.length > 0 && (
-        <div data-testid={chipsTestId} className="mb-2 flex flex-wrap items-center gap-2">
+        <div data-testid={chipsTestId} className="mb-1.5 flex flex-wrap items-center gap-1.5">
           {chips.map((chip) => (
             <button
               key={chip}
               type="button"
               onClick={() => onChipClick(chip)}
-              className="border border-[#353535] bg-[#171717] px-3 py-1.5 text-xs font-medium text-[#efefec] hover:border-[#c2aa67] hover:text-[#c2aa67] disabled:opacity-50 transition-colors cursor-pointer"
+              className="border border-[#353535] bg-[#171717] px-2.5 py-1 text-[11px] font-medium text-[#efefec] hover:border-[#c2aa67] hover:text-[#c2aa67] disabled:opacity-50 transition-colors cursor-pointer"
             >
               {chip}
             </button>
@@ -61,7 +61,7 @@ export function IntentDock({
           value={promptInput}
           onChange={(e) => onPromptChange(e.target.value)}
           placeholder={placeholder}
-          className="flex-1 border border-[#353535] bg-[#141414] px-4 py-2 text-sm text-[#f3f3f0] placeholder:text-[#737373] focus:border-[#c2aa67] focus:outline-none"
+          className="h-10 flex-1 border border-[#353535] bg-[#141414] px-3.5 py-1.5 text-sm text-[#f3f3f0] placeholder:text-[#737373] focus:border-[#c2aa67] focus:outline-none"
         />
         {supported ? (
           <button

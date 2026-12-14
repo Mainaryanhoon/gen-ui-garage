@@ -74,6 +74,10 @@ export function SplitComparisonShell({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [garageBusy, setGarageBusy] = useState(false);
   const [pricingCity, setPricingCity] = useState(initialRider.city);
+  const [garageBuildContext, setGarageBuildContext] = useState<{
+    selectedBikeId?: string;
+    selectedVariantId?: string;
+  }>({});
   const [garageComponent, setGarageComponent] = useState<ComponentName | null>(
     initialResponse.component
   );
@@ -277,6 +281,7 @@ export function SplitComparisonShell({
             resetNonce={resetNonce}
             showcaseBikes={brochureShowcase}
             heroBackdropUrl={brochureHeroUrl}
+            context={{ ...garageBuildContext, city: pricingCity }}
           />
         </div>
 
@@ -310,6 +315,7 @@ export function SplitComparisonShell({
               onUserActivity={() => setHasInteracted(true)}
               onBusyChange={setGarageBusy}
               onRiderChange={(next) => setPricingCity(next.city)}
+              onBuildContextChange={setGarageBuildContext}
               onStageSurfaceChange={({ component, stageKind }) => {
                 setGarageComponent(component);
                 setGarageStageKind(stageKind);

@@ -652,6 +652,50 @@ try {
   );
   console.log('19. Header filter changes (city & model) update live pricing and state');
 
+  // 20. 2027 Legacy chatbot tracks Scram 440 + Force Grey across multi-turn sequence
+  const legHistory = [];
+  const postLegacy = async (msg) => {
+    const res = await fetch(`${BASE_URL}/api/legacy-chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        skinId: 're',
+        city: 'Mumbai',
+        message: msg,
+        history: [...legHistory, { role: 'user', text: msg }],
+      }),
+    });
+    const data = await res.json();
+    legHistory.push({ role: 'user', text: msg });
+    legHistory.push({ role: 'assistant', text: data.reply });
+    return data;
+  };
+
+  const leg1 = await postLegacy('scram works');
+  assert(
+    /Scram 440/i.test(leg1.reply) && !/Himalayan 450/i.test(leg1.reply),
+    `Turn 1 ("scram works") must focus on Scram 440, got: ${leg1.reply}`
+  );
+
+  const leg2 = await postLegacy('force grey works what finance option do i have');
+  assert(
+    /Scram 440/i.test(leg2.reply) && /Force Grey/i.test(leg2.reply) && !/Himalayan/i.test(leg2.reply),
+    `Turn 2 ("force grey works what finance option do i have") must quote Scram 440 Force Grey EMI, got: ${leg2.reply}`
+  );
+
+  const leg3 = await postLegacy('done');
+  assert(
+    /Scram 440/i.test(leg3.reply) && !/Himalayan/i.test(leg3.reply),
+    `Turn 3 ("done") must confirm Scram 440, got: ${leg3.reply}`
+  );
+
+  const leg4 = await postLegacy('Can I configure this bike with accessories?');
+  assert(
+    /Scram 440/i.test(leg4.reply) && !/Himalayan/i.test(leg4.reply),
+    `Turn 4 ("Can I configure this bike with accessories?") must list Scram 440 accessories, got: ${leg4.reply}`
+  );
+  console.log('20. /api/legacy-chat tracks Scram 440 + Force Grey across all 4 turns without Himalayan loop');
+
   console.log('\nALL API VERIFICATIONS PASSED!');
 } catch (err) {
   console.error(err);
