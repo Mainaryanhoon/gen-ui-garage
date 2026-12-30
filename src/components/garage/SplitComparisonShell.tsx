@@ -1,13 +1,21 @@
 "use client";
 
 import { FormEvent, useCallback, useMemo, useRef, useState } from "react";
+import { Code2, ShieldAlert, ShieldCheck, UserCheck } from "lucide-react";
 import { computeOnRoadBreakdown } from "@/lib/catalogue/builders";
-import { Code2 } from "lucide-react";
 import { BrandMark } from "@/components/garage/BrandMark";
+import { CohortConsentModal } from "@/components/garage/CohortConsentModal";
 import { GarageStage } from "@/components/garage/GarageStage";
 import { IntentDock } from "@/components/garage/IntentDock";
 import { StaticBrochureChatbot } from "@/components/garage/StaticBrochureChatbot";
+import {
+  COHORT_OPTIONS,
+  getCohortPreset,
+  UserCohortIdSchema,
+  type UserCohortId,
+} from "@/lib/garage/cohorts";
 import { safeUuid } from "@/lib/garage/safeId";
+import { clearAllGarageSnapshots } from "@/lib/garage/sessionStorage";
 import {
   AgentResponse,
   Catalogue,
@@ -52,6 +60,8 @@ interface Props {
   initialState: GarageSessionState;
   initialResponse: AgentResponse;
   initialView?: "split" | "garage";
+  initialCohort?: UserCohortId;
+  initialDpdpConsentActive?: boolean;
 }
 
 export function SplitComparisonShell({
@@ -61,8 +71,14 @@ export function SplitComparisonShell({
   initialState,
   initialResponse,
   initialView = "split",
+  initialCohort = "new_visitor",
+  initialDpdpConsentActive = true,
 }: Props) {
   const [view, setView] = useState<"split" | "garage">(initialView);
+  const [cohort, setCohort] = useState<UserCohortId>(initialCohort);
+  const [dpdpConsentActive, setDpdpConsentActive] = useState(initialDpdpConsentActive);
+  const [cohortNonce, setCohortNonce] = useState(initialCohort === "new_visitor" ? 0 : 1);
+  const [consentModalOpen, setConsentModalOpen] = useState(false);
   const [stepTrigger, setStepTrigger] = useState<{ step: 1 | 2 | 3 | 4; nonce: number } | null>(
     null
   );
@@ -87,6 +103,11 @@ export function SplitComparisonShell({
       : undefined
   );
   const seq = useRef(0);
+
+  const cohortPreset = useMemo(
+    () => getCohortPreset(cohort, catalogue, dpdpConsentActive),
+    [catalogue, cohort, dpdpConsentActive]
+  );
 
   const activeJourneyStep = journeyStepFromComponent(garageComponent, garageStageKind);
 
@@ -134,6 +155,48 @@ export function SplitComparisonShell({
     }
   }
 
+  function syncCohortUrl(nextCohort: UserCohortId, nextConsent: boolean) {
+    const url = new URL(window.location.href);
+    if (nextCohort === "new_visitor") {
+      url.searchParams.delete("cohort");
+      url.searchParams.delete("dpdpConsent");
+    } else {
+      url.searchParams.set("cohort", nextCohort);
+      if (nextCohort === "signed_in_dpdp") {
+        url.searchParams.set("dpdpConsent", String(nextConsent));
+      } else {
+        url.searchParams.delete("dpdpConsent");
+      }
+    }
+    window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+  }
+
+  function resetShellForCohortChange() {
+    setHasInteracted(false);
+    setMirroredMessage(null);
+    setStepTrigger(null);
+    setPromptTrigger(null);
+    setPromptInput("");
+    setCohortNonce((nonce) => nonce + 1);
+    setGarageComponent(null);
+    setGarageStageKind("discovery");
+  }
+
+  function handleCohortSwitch(nextCohort: UserCohortId) {
+    const nextConsent = nextCohort === "signed_in_dpdp" ? true : dpdpConsentActive;
+    setCohort(nextCohort);
+    if (nextCohort === "signed_in_dpdp") setDpdpConsentActive(nextConsent);
+    syncCohortUrl(nextCohort, nextConsent);
+    resetShellForCohortChange();
+  }
+
+  function handleToggleDpdpConsent(nextActive: boolean) {
+    setDpdpConsentActive(nextActive);
+    syncCohortUrl(cohort, nextActive);
+    if (!nextActive) clearAllGarageSnapshots();
+    resetShellForCohortChange();
+  }
+
   function dispatchSharedPrompt(text: string) {
     const trimmed = text.trim();
     if (!trimmed) return;
@@ -156,6 +219,7 @@ export function SplitComparisonShell({
   }
 
   function resetDemo() {
+    clearAllGarageSnapshots();
     setHasInteracted(false);
     setMirroredMessage(null);
     setStepTrigger(null);
@@ -185,6 +249,41 @@ export function SplitComparisonShell({
   }
 
   const split = view === "split";
+
+  const badgeStyles =
+    cohortPreset.badgeTone === "amber"
+      ? "border-amber-500/45 bg-amber-950/40 text-amber-300"
+      : cohortPreset.badgeTone === "emerald"
+        ? "border-emerald-500/45 bg-emerald-950/40 text-emerald-300"
+        : cohortPreset.badgeTone === "gold"
+          ? "border-[#c2aa67]/60 bg-[#2a2518] text-[#e6c767] hover:border-[#e6c767]"
+          : "border-[#353535] bg-[#171717] text-[#a3a3a3]";
+
+  const cohortBadgeElement =
+    cohort === "signed_in_dpdp" ? (
+      <button
+        type="button"
+        data-testid="cohort-status-badge"
+        onClick={() => setConsentModalOpen(true)}
+        className={`inline-flex cursor-pointer items-center gap-1.5 border px-2.5 py-0.5 text-[10px] font-semibold tracking-wide transition ${badgeStyles}`}
+      >
+        <UserCheck className="h-3 w-3" aria-hidden="true" />
+        <span>{cohortPreset.badgeText}</span>
+        <span className="ml-0.5 underline decoration-dotted">Manage</span>
+      </button>
+    ) : (
+      <span
+        data-testid="cohort-status-badge"
+        className={`inline-flex items-center gap-1.5 border px-2.5 py-0.5 text-[10px] font-semibold tracking-wide ${badgeStyles}`}
+      >
+        {cohortPreset.badgeTone === "amber" ? (
+          <ShieldAlert className="h-3 w-3" aria-hidden="true" />
+        ) : (
+          <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+        )}
+        <span>{cohortPreset.badgeText}</span>
+      </span>
+    );
 
   return (
     <div className="relative flex h-dvh min-h-0 min-w-0 flex-col overflow-hidden bg-[#090909] text-[#f3f3f0]">
@@ -223,6 +322,25 @@ export function SplitComparisonShell({
         </nav>
 
         <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex items-center border border-[#353535] bg-[#171717] px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#d4d4d8]">
+            <span className="visually-hidden">Demo user cohort</span>
+            <select
+              data-testid="cohort-switcher"
+              value={cohort}
+              onChange={(event) => {
+                const parsed = UserCohortIdSchema.safeParse(event.target.value);
+                if (parsed.success) handleCohortSwitch(parsed.data);
+              }}
+              className="max-w-[11.5rem] cursor-pointer bg-transparent text-[#f3f3f0] outline-none"
+            >
+              {COHORT_OPTIONS.map((option) => (
+                <option key={option.id} value={option.id} className="bg-[#141414] text-[#f3f3f0]">
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <div className="flex overflow-hidden border border-[#353535]">
             <button
               type="button"
@@ -291,11 +409,12 @@ export function SplitComparisonShell({
             split ? "border border-[#3a3528]" : "w-full border-0"
           }`}
         >
-          {split && (
-            <div className="shrink-0 border-b border-[#292929] bg-[#111111] px-4 py-1.5">
+          {(split || cohort !== "new_visitor") && (
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#292929] bg-[#111111] px-4 py-1.5">
               <h2 className="font-display text-sm font-semibold tracking-tight text-[#c2aa67]">
                 The Garage, 2030
               </h2>
+              {cohortBadgeElement}
             </div>
           )}
           <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
@@ -305,6 +424,9 @@ export function SplitComparisonShell({
               initialRider={initialRider}
               initialState={initialState}
               initialResponse={initialResponse}
+              cohortPreset={cohortPreset}
+              cohortNonce={cohortNonce}
+              onOpenConsentModal={() => setConsentModalOpen(true)}
               embedded
               fullGarage={!split}
               hideInternalDock
@@ -338,6 +460,15 @@ export function SplitComparisonShell({
           onChipClick={handleChip}
         />
       </div>
+
+      <CohortConsentModal
+        open={consentModalOpen}
+        onClose={() => setConsentModalOpen(false)}
+        dpdpConsentActive={dpdpConsentActive}
+        privacyPolicy={cohortPreset.privacyPolicy}
+        onToggleDpdpConsent={handleToggleDpdpConsent}
+        onClearAllAndReset={resetDemo}
+      />
     </div>
   );
 }

@@ -28,7 +28,7 @@ interface StoredMemory {
   cursor: number;
 }
 
-export function useGarageMemory(initialSessionId: string) {
+export function useGarageMemory(initialSessionId: string, storageAllowed = true) {
   const [memory, setMemory] = useState<StoredMemory>({
     sessionId: initialSessionId,
     history: [],
@@ -36,6 +36,14 @@ export function useGarageMemory(initialSessionId: string) {
   });
 
   useEffect(() => {
+    if (!storageAllowed) {
+      try {
+        sessionStorage.removeItem(STORAGE_KEY);
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
     try {
       const raw = sessionStorage.getItem(STORAGE_KEY);
       if (!raw) return;
@@ -47,39 +55,48 @@ export function useGarageMemory(initialSessionId: string) {
     } catch {
       /* private mode / quota */
     }
-  }, []);
+  }, [storageAllowed]);
 
-  const persist = useCallback((next: StoredMemory) => {
-    setMemory(next);
-    try {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      /* ignore */
-    }
-  }, []);
-
-  const pushSnapshot = useCallback((snap: Omit<GarageSnapshot, "id" | "timestamp">) => {
-    setMemory((prev) => {
-      const base = prev.history.slice(0, prev.cursor + 1);
-      const entry: GarageSnapshot = {
-        ...snap,
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        timestamp: Date.now(),
-      };
-      const nextHistory = [...base, entry].slice(-MAX_HISTORY);
-      const next: StoredMemory = {
-        sessionId: prev.sessionId,
-        history: nextHistory,
-        cursor: nextHistory.length - 1,
-      };
+  const persist = useCallback(
+    (next: StoredMemory) => {
+      setMemory(next);
+      if (!storageAllowed) return;
       try {
         sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       } catch {
         /* ignore */
       }
-      return next;
-    });
-  }, []);
+    },
+    [storageAllowed]
+  );
+
+  const pushSnapshot = useCallback(
+    (snap: Omit<GarageSnapshot, "id" | "timestamp">) => {
+      setMemory((prev) => {
+        const base = prev.history.slice(0, prev.cursor + 1);
+        const entry: GarageSnapshot = {
+          ...snap,
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          timestamp: Date.now(),
+        };
+        const nextHistory = [...base, entry].slice(-MAX_HISTORY);
+        const next: StoredMemory = {
+          sessionId: prev.sessionId,
+          history: nextHistory,
+          cursor: nextHistory.length - 1,
+        };
+        if (storageAllowed) {
+          try {
+            sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            /* ignore */
+          }
+        }
+        return next;
+      });
+    },
+    [storageAllowed]
+  );
 
   const goBack = useCallback((): GarageSnapshot | null => {
     if (memory.cursor <= 0) return null;
@@ -98,16 +115,19 @@ export function useGarageMemory(initialSessionId: string) {
     setMemory({ sessionId: newSessionId, history: [], cursor: -1 });
   }, []);
 
-  const currentSnapshot = memory.cursor >= 0 ? memory.history[memory.cursor] : null;
-  const canGoBack = memory.cursor > 0;
+  const currentSnapshot =
+    storageAllowed && memory.cursor >= 0 ? memory.history[memory.cursor] : null;
+  const canGoBack = storageAllowed && memory.cursor > 0;
   const previousLabel = canGoBack ? memory.history[memory.cursor - 1]?.label : null;
 
-  const turnSummaries = memory.history
-    .slice(Math.max(0, memory.cursor - 3), memory.cursor + 1)
-    .map((h) => h.label)
-    .filter(Boolean);
+  const turnSummaries = storageAllowed
+    ? memory.history
+        .slice(Math.max(0, memory.cursor - 3), memory.cursor + 1)
+        .map((h) => h.label)
+        .filter(Boolean)
+    : [];
 
-  const clientMemory: ClientMemoryPayload | null = currentSnapshot
+  const clientMemory: ClientMemoryPayload | null = storageAllowed && currentSnapshot
     ? {
         firstUserPrompt: currentSnapshot.authoritativeState.firstUserPrompt,
         turnSummaries,

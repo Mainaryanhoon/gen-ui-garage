@@ -4,6 +4,7 @@ import {
   buildConfigProps,
   buildHandoffBriefProps,
 } from "@/lib/catalogue/builders";
+import type { CohortPrivacyPolicy } from "@/lib/garage/cohorts";
 import { matchVariantForColorQuery } from "@/lib/garage/smartRecommendations";
 import reCatalogueJson from "../../../skins/re/catalogue.json";
 import {
@@ -215,18 +216,29 @@ export function applyGarageStageGuards(input: {
 }
 
 const BIKE_MENTION_PATTERNS: Array<{ bikeId: string; re: RegExp }> = [
-  { bikeId: "classic-350", re: /\bclassic(\s*350)?\b/i },
-  { bikeId: "himalayan-450", re: /\bhimalayan(\s*450)?\b/i },
-  { bikeId: "guerrilla-450", re: /\bguerr?illa(\s*450)?\b/i },
-  { bikeId: "scram-440", re: /\bscram(\s*440)?\b/i },
+  { bikeId: "classic-350", re: /\bcla+s+ic(\s*350)?\b|\bclssic(\s*350)?\b/i },
+  {
+    bikeId: "himalayan-450",
+    re: /\bhimala?ya?n(\s*450)?\b|\bhimalaya(\s*450)?\b|\bhimlayan(\s*450)?\b/i,
+  },
+  {
+    bikeId: "guerrilla-450",
+    re: /\bg[uo]r+[ei]+l+a+(\s*450)?\b|\bguerr?illa(\s*450)?\b/i,
+  },
+  { bikeId: "scram-440", re: /\bscra?m(\s*440)?\b|\bscrm(\s*440)?\b/i },
   { bikeId: "bear-650", re: /\bbear(\s*650)?\b/i },
 ];
 
-export function detectExplicitBikeMention(message: string): string | null {
+export function detectAllExplicitBikeMentions(message: string): string[] {
+  const hits: string[] = [];
   for (const { bikeId, re } of BIKE_MENTION_PATTERNS) {
-    if (re.test(message)) return bikeId;
+    if (re.test(message)) hits.push(bikeId);
   }
-  return null;
+  return hits;
+}
+
+export function detectExplicitBikeMention(message: string): string | null {
+  return detectAllExplicitBikeMentions(message)[0] ?? null;
 }
 
 export function resolveAuthoritativeBikeId(params: {
@@ -235,13 +247,15 @@ export function resolveAuthoritativeBikeId(params: {
   lockedBikeId?: string | null;
   llmBikeId?: string | null;
 }): { bikeId: string | null; switched: boolean; lockedByUser: boolean } {
-  const mentioned = detectExplicitBikeMention(params.userMessage);
-  const chosen = params.explicitActionBikeId || mentioned;
+  const mentions = detectAllExplicitBikeMentions(params.userMessage);
+  const singleMention = mentions.length === 1 ? mentions[0] : null;
+  const chosen = params.explicitActionBikeId || singleMention;
 
   if (chosen) {
+    const previousBike = params.lockedBikeId ?? params.llmBikeId ?? null;
     return {
       bikeId: chosen,
-      switched: Boolean(params.lockedBikeId && params.lockedBikeId !== chosen),
+      switched: Boolean(previousBike && previousBike !== chosen),
       lockedByUser: true,
     };
   }
@@ -380,7 +394,19 @@ export function formatActiveSessionMemoryBlock(params: {
   bikeName?: string;
   variantName?: string;
   turnSummaries?: string[];
+  privacyPolicy?: CohortPrivacyPolicy | null;
 }): string {
+  const policy = params.privacyPolicy;
+  if (policy && !policy.storageAllowed && policy.personalizationLevel === "none") {
+    const reason =
+      policy.cohort === "signed_in_dpdp"
+        ? "DPDP/GDPR CONSENT REVOKED — do not reference saved rider profile, personal identity, or past visits."
+        : "STATELESS / NO COOKIE CONSENT — do not reference prior visits or store personal preferences.";
+    return `[PRIVACY GOVERNANCE: ${reason}]
+Active bike for this turn only: ${params.state.selectedBikeId}${params.bikeName ? ` (${params.bikeName})` : ""}
+City: ${params.rider.city}`.trim();
+  }
+
   const lock = params.state.bikeLockedByUser
     ? `LOCKED BIKE: ${params.state.selectedBikeId}${params.bikeName ? ` (${params.bikeName})` : ""} — do not pass a different bikeId unless the user names another catalogue motorcycle.`
     : `Selected bike (unlocked): ${params.state.selectedBikeId}`;
@@ -393,7 +419,14 @@ export function formatActiveSessionMemoryBlock(params: {
   const summaries = params.turnSummaries?.length
     ? `Recent stages: ${params.turnSummaries.join(" → ")}`
     : "";
-  return `[ACTIVE SESSION MEMORY]
+  const governanceHeader =
+    policy?.cohort === "returning_cookie_consent"
+      ? "[PRIVACY GOVERNANCE: SESSION COOKIE ONLY — light browsing cues (city/terrain/last-viewed model) only; zero PII]"
+      : policy?.cohort === "signed_in_dpdp" && policy.dpdpConsentActive
+        ? `[PRIVACY GOVERNANCE: SIGNED-IN DPDP/GDPR CONSENT ACTIVE — rider=${params.rider.riderName}, height=${params.rider.riderHeight}, terrain=${params.rider.destination}]`
+        : "";
+
+  return `${governanceHeader ? `${governanceHeader}\n` : ""}[ACTIVE SESSION MEMORY]
 First ask: ${params.firstUserPrompt ?? "(none yet)"}
 ${lock}
 ${variantLine}

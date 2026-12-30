@@ -696,6 +696,188 @@ try {
   );
   console.log('20. /api/legacy-chat tracks Scram 440 + Force Grey across all 4 turns without Himalayan loop');
 
+  // 21. Fuzzy typo switch overrides the currently locked bike.
+  const fuzzySwitch = await (
+    await fetch(`${BASE_URL}/api/garage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: 'fuzzy-himalyan-override-21',
+        message: 'lets go with royal enfield himalyan',
+        action: 'prompt',
+        rider: {
+          riderName: 'Rider',
+          city: 'Mumbai',
+          style: 'roadster',
+          budgetOnRoadInr: 425000,
+          destination: 'Weekend rides',
+          travelMonth: 'Flexible',
+          riderHeight: "5'8\"",
+          pillion: 'solo',
+        },
+        state: {
+          selectedBikeId: 'guerrilla-450',
+          selectedVariantId: 'apex-red',
+          selectedAccessoryIds: ['black-urban-seat'],
+          downPaymentPct: 0.2,
+          downPaymentInr: null,
+          tenureMonths: 36,
+          selectedDealerId: 'dealer-a',
+          selectedDay: 'Saturday',
+          selectedSlot: null,
+          bookingReference: null,
+          discoveryStep: 0,
+          bikeLockedByUser: true,
+          variantLockedByUser: true,
+          firstUserPrompt: '5 8 weekend ride',
+        },
+      }),
+    })
+  ).json();
+  assert(
+    fuzzySwitch.nextState.selectedBikeId === 'himalayan-450',
+    `Expected himalayan-450 after "himalyan", got ${fuzzySwitch.nextState.selectedBikeId}`
+  );
+  assert(
+    fuzzySwitch.nextState.bikeLockedByUser === true,
+    'Fuzzy Himalayan switch must lock bikeLockedByUser=true'
+  );
+  assert(
+    fuzzySwitch.response.component === 'ConfigCard',
+    `Expected ConfigCard on explicit Himalayan switch, got ${fuzzySwitch.response.component}`
+  );
+  console.log('21. Fuzzy "himalyan" switch overrides locked Guerrilla 450 + 5\'8" filter');
+
+  // 22. Stateless cohort ignores client memory and does not restore server memory.
+  const noCookieSid = `cohort-no-cookie-${Date.now()}`;
+  const noCookiePolicy = {
+    cohort: 'returning_no_consent',
+    trackingAllowed: false,
+    storageAllowed: false,
+    personalizationLevel: 'none',
+    dpdpConsentActive: false,
+  };
+  const noCookieTurn = await (
+    await fetch(`${BASE_URL}/api/garage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: noCookieSid,
+        message: 'estimate emi for 24 months',
+        action: 'prompt',
+        privacyPolicy: noCookiePolicy,
+        clientMemory: {
+          firstUserPrompt: 'classic works',
+          turnSummaries: ['Classic 350 · Config'],
+          authoritativeState: {
+            firstUserPrompt: 'classic works',
+            selectedBikeId: 'bear-650',
+            bikeLockedByUser: true,
+            selectedVariantId: 'wild-honey',
+            selectedAccessoryIds: [],
+            city: 'Bengaluru',
+            downPaymentInr: 200000,
+            tenureMonths: 12,
+          },
+        },
+      }),
+    })
+  ).json();
+  assert(
+    noCookieTurn.nextState.selectedBikeId !== 'bear-650',
+    `Stateless cohort must ignore clientMemory bear-650, got ${noCookieTurn.nextState.selectedBikeId}`
+  );
+  assert(
+    noCookieTurn.nextRider.city === 'Mumbai',
+    `Stateless cohort must ignore clientMemory city Bengaluru, got ${noCookieTurn.nextRider.city}`
+  );
+  console.log('22. Cohort 2 (No Cookie Consent) ignores clientMemory & stays stateless');
+
+  // 23. Signed-in consent retains the profile only while the policy is active.
+  const dpdpSid = `cohort-dpdp-${Date.now()}`;
+  const dpdpOn = await (
+    await fetch(`${BASE_URL}/api/garage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: dpdpSid,
+        message: 'estimate emi for 36 months',
+        action: 'prompt',
+        rider: {
+          riderName: 'Aryan S.',
+          city: 'Mumbai',
+          style: 'adventure',
+          budgetOnRoadInr: 450000,
+          destination: 'Highway touring',
+          travelMonth: 'Flexible',
+          riderHeight: "5'10\"",
+          pillion: 'occasional',
+        },
+        state: {
+          selectedBikeId: 'himalayan-450',
+          selectedVariantId: 'hanle-black',
+          selectedAccessoryIds: ['touring-screen'],
+          downPaymentPct: 0.2,
+          downPaymentInr: null,
+          tenureMonths: 36,
+          selectedDealerId: 'dealer-b',
+          selectedDay: 'Saturday',
+          selectedSlot: null,
+          bookingReference: null,
+          discoveryStep: 0,
+          bikeLockedByUser: true,
+          variantLockedByUser: true,
+        },
+        privacyPolicy: {
+          cohort: 'signed_in_dpdp',
+          trackingAllowed: true,
+          storageAllowed: true,
+          personalizationLevel: 'full_dpdp',
+          dpdpConsentActive: true,
+        },
+      }),
+    })
+  ).json();
+  assert(
+    dpdpOn.nextRider.riderName === 'Aryan S.' &&
+      dpdpOn.nextState.selectedBikeId === 'himalayan-450',
+    'DPDP consent ON must preserve Aryan S. & Himalayan 450 build'
+  );
+
+  const dpdpOff = await (
+    await fetch(`${BASE_URL}/api/garage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: dpdpSid,
+        message: 'estimate emi for 36 months',
+        action: 'prompt',
+        rider: {
+          riderName: 'Aryan S.',
+          city: 'Mumbai',
+          style: 'open',
+          budgetOnRoadInr: 450000,
+          destination: 'Open riding',
+          travelMonth: 'Flexible',
+          riderHeight: 'Standard',
+          pillion: 'solo',
+        },
+        privacyPolicy: {
+          cohort: 'signed_in_dpdp',
+          trackingAllowed: false,
+          storageAllowed: false,
+          personalizationLevel: 'none',
+          dpdpConsentActive: false,
+        },
+      }),
+    })
+  ).json();
+  assert(
+    dpdpOff.nextRider.riderName === 'Rider',
+    `DPDP consent OFF must strip riderName to Rider, got ${dpdpOff.nextRider.riderName}`
+  );
+  console.log('23. Cohort 4 (Signed-In DPDP) preserves profile ON and strips identity OFF');
+
   console.log('\nALL API VERIFICATIONS PASSED!');
 } catch (err) {
   console.error(err);

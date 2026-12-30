@@ -7,6 +7,7 @@ import {
   getCatalogue,
 } from "@/lib/catalogue/reCatalogue";
 import { ClientMemorySchema } from "@/lib/garage/clientMemory";
+import { CohortPrivacyPolicySchema } from "@/lib/garage/cohorts";
 import { GarageSessionStateSchema, RiderContextSchema } from "@/lib/schemas/garage";
 
 const ConversationTurnSchema = z.object({
@@ -29,6 +30,7 @@ const RequestBodySchema = z.object({
   /** Recent conversation turns (newest last). Capped to last 6 server-side. */
   history: z.array(ConversationTurnSchema).optional(),
   clientMemory: ClientMemorySchema.optional(),
+  privacyPolicy: CohortPrivacyPolicySchema.optional(),
 });
 
 export async function POST(request: Request) {
@@ -65,6 +67,7 @@ export async function POST(request: Request) {
       rider,
       state,
       clientMemory: parsed.data.clientMemory,
+      privacyPolicy: parsed.data.privacyPolicy,
     });
 
     return NextResponse.json(result);

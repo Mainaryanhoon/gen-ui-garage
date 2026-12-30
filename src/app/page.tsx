@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { GarageLoader } from "@/components/garage/GarageLoader";
 import { SplitComparisonShell } from "@/components/garage/SplitComparisonShell";
 import { runGarageTurn } from "@/lib/agent/garageAgent";
+import { UserCohortIdSchema } from "@/lib/garage/cohorts";
 import {
   createColdRiderContext,
   createInitialSessionState,
@@ -10,6 +11,10 @@ import {
   getTheme,
 } from "@/lib/catalogue/reCatalogue";
 import { RiderContext, RiderContextSchema } from "@/lib/schemas/garage";
+
+function firstParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
 
 function hasExplicitHandoff(rawParams: Record<string, string | string[] | undefined>): boolean {
   const keys = ["persona", "handoff", "rider", "budget", "destination", "style", "month", "height", "pillion"];
@@ -86,6 +91,9 @@ async function GaragePageContent({
   const theme = getTheme(skinId);
   const viewParam = Array.isArray(resolved.view) ? resolved.view[0] : resolved.view;
   const initialView = viewParam === "garage" ? "garage" : "split";
+  const parsedCohort = UserCohortIdSchema.safeParse(firstParam(resolved.cohort));
+  const initialCohort = parsedCohort.success ? parsedCohort.data : "new_visitor";
+  const initialDpdpConsentActive = firstParam(resolved.dpdpConsent) !== "false";
   const isHandoff = hasExplicitHandoff(resolved);
   const isPriyaHandoff = isPriyaPersonaHandoff(resolved);
 
@@ -113,6 +121,8 @@ async function GaragePageContent({
       initialState={arrivalTurn.nextState}
       initialResponse={arrivalTurn.response}
       initialView={initialView}
+      initialCohort={initialCohort}
+      initialDpdpConsentActive={initialDpdpConsentActive}
     />
   );
 }

@@ -31,3 +31,21 @@ export function clearGarageSnapshot(sessionId: string): void {
     // Ignore
   }
 }
+
+export function clearAllGarageSnapshots(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const keysToRemove: string[] = [];
+    for (let index = 0; index < window.sessionStorage.length; index++) {
+      const key = window.sessionStorage.key(index);
+      if (key && (key.startsWith(STORAGE_PREFIX) || key === "re_garage_memory_v2")) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      window.sessionStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage access errors.
+  }
+}

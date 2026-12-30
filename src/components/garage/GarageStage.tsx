@@ -34,10 +34,11 @@ import {
 } from "@/lib/catalogue/builders";
 import type { StudioInspectVariant } from "@/components/garage/StudioInspectModal";
 import {
-  clearGarageSnapshot,
+  clearAllGarageSnapshots,
   loadGarageSnapshot,
   saveGarageSnapshot,
 } from "@/lib/garage/sessionStorage";
+import type { CohortPreset, CohortQuickAction } from "@/lib/garage/cohorts";
 import { safeUuid } from "@/lib/garage/safeId";
 import { useGarageMemory } from "@/hooks/useGarageMemory";
 import type { AuthoritativeSessionState } from "@/lib/garage/clientMemory";
@@ -68,6 +69,9 @@ interface Props {
   fullGarage?: boolean;
   hideInternalDock?: boolean;
   resetNonce?: number;
+  cohortPreset?: CohortPreset;
+  cohortNonce?: number;
+  onOpenConsentModal?: () => void;
   externalStepTrigger?: { step: 1 | 2 | 3 | 4; nonce: number } | null;
   externalPromptTrigger?: { id: string; text: string } | null;
   onMirrorToLegacyChat?: (payload: { userText: string }) => void;
@@ -108,6 +112,9 @@ export function GarageStage({
   fullGarage = false,
   hideInternalDock = false,
   resetNonce = 0,
+  cohortPreset,
+  cohortNonce = 0,
+  onOpenConsentModal,
   externalStepTrigger = null,
   externalPromptTrigger = null,
   onMirrorToLegacyChat,
@@ -138,8 +145,10 @@ export function GarageStage({
   const [clientSessionNonce, setClientSessionNonce] = useState(() => safeUuid());
   const restoringFromBack = useRef(false);
   const lastPromptRef = useRef<string | undefined>(undefined);
+  const lastCohortNonce = useRef(0);
 
-  const memory = useGarageMemory(`${sessionKey}_${clientSessionNonce}`);
+  const storageAllowed = cohortPreset?.privacyPolicy.storageAllowed ?? true;
+  const memory = useGarageMemory(`${sessionKey}_${clientSessionNonce}`, storageAllowed);
 
   useEffect(() => {
     sessionStateRef.current = sessionState;
@@ -207,6 +216,11 @@ export function GarageStage({
 
   // Restore persisted sessionSnapshot from sessionStorage on mount
   useEffect(() => {
+    if (!storageAllowed || (cohortNonce > 0 && lastCohortNonce.current !== cohortNonce)) {
+      clearAllGarageSnapshots();
+      queueMicrotask(() => setHydratedStorage(true));
+      return;
+    }
     const saved = loadGarageSnapshot<StoredSnapshot>(sessionKey);
     queueMicrotask(() => {
       if (saved && saved.sessionState && saved.agentResponse && saved.rider) {
@@ -219,11 +233,16 @@ export function GarageStage({
       }
       setHydratedStorage(true);
     });
-  }, [sessionKey]);
+  }, [cohortNonce, sessionKey, storageAllowed]);
 
   // Persist active session state to sessionStorage
   useEffect(() => {
     if (!hydratedStorage) return;
+    if (cohortNonce > 0 && lastCohortNonce.current !== cohortNonce) return;
+    if (!storageAllowed) {
+      clearAllGarageSnapshots();
+      return;
+    }
     saveGarageSnapshot<StoredSnapshot>(sessionKey, {
       rider,
       sessionState,
@@ -232,7 +251,50 @@ export function GarageStage({
       activeAgent,
       adkSessionSuffix: clientSessionNonce,
     });
-  }, [activeAgent, agentResponse, clientSessionNonce, engineUsed, hydratedStorage, rider, sessionKey, sessionState]);
+  }, [
+    activeAgent,
+    agentResponse,
+    clientSessionNonce,
+    cohortNonce,
+    engineUsed,
+    hydratedStorage,
+    rider,
+    sessionKey,
+    sessionState,
+    storageAllowed,
+  ]);
+
+  useEffect(() => {
+    if (!cohortPreset || cohortNonce === 0 || cohortNonce === lastCohortNonce.current) return;
+    lastCohortNonce.current = cohortNonce;
+    const previousSessionId = `${sessionKey}_${clientSessionNonce}`;
+    const nextNonce = safeUuid();
+    clearAllGarageSnapshots();
+    queueMicrotask(() => {
+      setClientSessionNonce(nextNonce);
+      memory.clearMemory(`${sessionKey}_${nextNonce}`);
+      setRider(cohortPreset.rider);
+      setSessionState(cohortPreset.state);
+      setAgentResponse(cohortPreset.arrivalResponse);
+      setEngineUsed("grounded-deterministic");
+      setActiveAgent("garage_root_orchestrator");
+      setPromptInput("");
+      lastPromptRef.current = undefined;
+    });
+    void fetch("/api/garage", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sessionId: previousSessionId,
+        skinId: catalogue.skinId,
+        message: "",
+        action: "reset",
+        rider,
+        state: cohortPreset.state,
+        privacyPolicy: cohortPreset.privacyPolicy,
+      }),
+    }).catch(() => undefined);
+  }, [catalogue.skinId, clientSessionNonce, cohortNonce, cohortPreset, memory, rider, sessionKey]);
 
   useEffect(() => {
     onStageSurfaceChange?.({
@@ -287,16 +349,23 @@ export function GarageStage({
             targetComponent: payload.targetComponent,
             rider: liveRider,
             state: liveState,
-            clientMemory: {
-              ...(memory.clientMemory ?? {}),
-              firstUserPrompt:
-                liveState.firstUserPrompt ?? memory.clientMemory?.firstUserPrompt ?? null,
-              turnSummaries: memory.turnSummaries,
-              authoritativeState: {
-                ...(memory.clientMemory?.authoritativeState ?? {}),
-                ...toAuthoritativeState(liveState, liveRider),
-              },
-            },
+            ...(cohortPreset
+              ? { privacyPolicy: cohortPreset.privacyPolicy }
+              : {}),
+            ...((cohortPreset?.privacyPolicy.storageAllowed ?? true)
+              ? {
+                  clientMemory: {
+                    ...(memory.clientMemory ?? {}),
+                    firstUserPrompt:
+                      liveState.firstUserPrompt ?? memory.clientMemory?.firstUserPrompt ?? null,
+                    turnSummaries: memory.turnSummaries,
+                    authoritativeState: {
+                      ...(memory.clientMemory?.authoritativeState ?? {}),
+                      ...toAuthoritativeState(liveState, liveRider),
+                    },
+                  },
+                }
+              : {}),
           }),
         });
         if (!res.ok) return;
@@ -335,8 +404,26 @@ export function GarageStage({
         setIsSending(false);
       }
     },
-    [catalogue.bikes, catalogue.skinId, clientSessionNonce, memory, rider, sessionKey]
+    [catalogue.bikes, catalogue.skinId, clientSessionNonce, cohortPreset, memory, rider, sessionKey]
   );
+
+  function handleCohortQuickAction(quickAction: CohortQuickAction) {
+    onUserActivity?.();
+    const nextState: GarageSessionState = {
+      ...sessionState,
+      discoveryStep: 0,
+      ...(quickAction.bikeId
+        ? { selectedBikeId: quickAction.bikeId, bikeLockedByUser: true }
+        : {}),
+      ...(quickAction.variantId
+        ? { selectedVariantId: quickAction.variantId, variantLockedByUser: true }
+        : {}),
+      ...(quickAction.accessoryIds ? { selectedAccessoryIds: quickAction.accessoryIds } : {}),
+      ...(quickAction.dealerId ? { selectedDealerId: quickAction.dealerId } : {}),
+    };
+    onMirrorToLegacyChat?.({ userText: quickAction.mirrorPrompt });
+    handleTransition(quickAction.targetComponent, nextState);
+  }
 
   // Instant client-side data-model bindings for sliders, colourways, accessories, and slots
   const updateLocalStage = useCallback(
@@ -478,12 +565,16 @@ export function GarageStage({
   const handleReset = useCallback(() => {
     const previousSessionId = `${sessionKey}_${clientSessionNonce}`;
     const nextNonce = safeUuid();
-    clearGarageSnapshot(sessionKey);
+    const useCohortPreset = cohortPreset && cohortNonce > 0;
+    const baseRider = useCohortPreset ? cohortPreset.rider : initialRider;
+    const baseState = useCohortPreset ? cohortPreset.state : initialState;
+    const baseResponse = useCohortPreset ? cohortPreset.arrivalResponse : initialResponse;
+    clearAllGarageSnapshots();
     setClientSessionNonce(nextNonce);
     memory.clearMemory(`${sessionKey}_${nextNonce}`);
-    setRider(initialRider);
-    setSessionState(initialState);
-    setAgentResponse(initialResponse);
+    setRider(baseRider);
+    setSessionState(baseState);
+    setAgentResponse(baseResponse);
     setEngineUsed("grounded-deterministic");
     setActiveAgent("garage_root_orchestrator");
     setPromptInput("");
@@ -496,13 +587,16 @@ export function GarageStage({
         skinId: catalogue.skinId,
         message: "",
         action: "reset",
-        rider: initialRider,
-        state: initialState,
+        rider: baseRider,
+        state: baseState,
+        ...(cohortPreset ? { privacyPolicy: cohortPreset.privacyPolicy } : {}),
       }),
     }).catch(() => undefined);
   }, [
     catalogue.skinId,
     clientSessionNonce,
+    cohortNonce,
+    cohortPreset,
     initialResponse,
     initialRider,
     initialState,
@@ -640,11 +734,19 @@ export function GarageStage({
       engine: engineUsed,
       activeAgent,
       cityAnchor: catalogue.city,
+      cohortGovernance: cohortPreset
+        ? {
+            cohort: cohortPreset.id,
+            label: cohortPreset.label,
+            privacyPolicy: cohortPreset.privacyPolicy,
+            activeSignals: cohortPreset.activeSignals,
+          }
+        : undefined,
       riderContext: rider,
       sessionState,
       activeSurface: agentResponse,
     }),
-    [activeAgent, agentResponse, catalogue.city, engineUsed, rider, sessionState]
+    [activeAgent, agentResponse, catalogue.city, cohortPreset, engineUsed, rider, sessionState]
   );
 
   const isDiscovery =
@@ -1077,6 +1179,51 @@ export function GarageStage({
                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
+
+            {cohortPreset && (cohortPreset.noticeText || cohortPreset.quickActions.length > 0) && (
+              <div
+                data-testid="cohort-arrival-banner"
+                className={`mb-3 space-y-2 border px-3.5 py-2.5 text-xs ${
+                  cohortPreset.badgeTone === "amber"
+                    ? "border-amber-500/40 bg-amber-950/35 text-amber-200"
+                    : cohortPreset.badgeTone === "emerald"
+                      ? "border-emerald-500/40 bg-emerald-950/35 text-emerald-200"
+                      : "border-[#c2aa67]/50 bg-[#1a1710]/90 text-[#e6c767]"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{cohortPreset.noticeText}</span>
+                  {cohortPreset.id === "signed_in_dpdp" && onOpenConsentModal && (
+                    <button
+                      type="button"
+                      onClick={onOpenConsentModal}
+                      className="shrink-0 cursor-pointer border border-current/40 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider hover:bg-white/10"
+                    >
+                      {cohortPreset.privacyPolicy.dpdpConsentActive
+                        ? "Manage Consent"
+                        : "Re-enable Consent"}
+                    </button>
+                  )}
+                </div>
+
+                {cohortPreset.quickActions.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {cohortPreset.quickActions.map((quickAction) => (
+                      <button
+                        key={quickAction.label}
+                        type="button"
+                        disabled={isSending}
+                        onClick={() => handleCohortQuickAction(quickAction)}
+                        className="inline-flex cursor-pointer items-center gap-1.5 border border-current/50 bg-black/50 px-3 py-1.5 text-[11px] font-semibold text-[#f3f3f0] transition hover:bg-black/80 disabled:opacity-50"
+                      >
+                        <span>{quickAction.label}</span>
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             <p
               className={`text-[11px] font-medium uppercase tracking-[0.18em] text-[#a8a8a8] ${

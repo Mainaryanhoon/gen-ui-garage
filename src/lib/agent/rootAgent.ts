@@ -30,12 +30,15 @@ import {
   applyGarageStageGuards,
   applyResolvedBikeToState,
   BOOKING_INTENT_RE,
+  detectAllExplicitBikeMentions,
+  detectExplicitBikeMention,
   detectExplicitVariantMention,
   formatActiveSessionMemoryBlock,
   resolveAuthoritativeBikeId,
   resolveAuthoritativeVariantId,
   shouldForceCalculatorStage,
 } from "@/lib/garage/stageGuards";
+import type { CohortPrivacyPolicy } from "@/lib/garage/cohorts";
 import type { ClientMemoryPayload } from "@/lib/garage/clientMemory";
 import {
   clearServerSessionMemory,
@@ -61,6 +64,7 @@ export interface GarageTurnInput {
   state: GarageSessionState;
   skinId?: string;
   clientMemory?: ClientMemoryPayload | null;
+  privacyPolicy?: CohortPrivacyPolicy | null;
 }
 
 export interface GarageTurnOutput {
@@ -349,6 +353,20 @@ function parseRiderUpdatesFromText(
   return { nextRider, detectedFields };
 }
 
+function isStatelessPrivacyMode(policy?: CohortPrivacyPolicy | null): boolean {
+  return Boolean(
+    policy && !policy.storageAllowed && policy.personalizationLevel === "none"
+  );
+}
+
+function isExplicitSingleBikeSelectionPrompt(message: string): boolean {
+  const mentions = detectAllExplicitBikeMentions(message);
+  if (mentions.length !== 1) return false;
+  if (/\b(compare|versus|vs)\b/i.test(message)) return false;
+  if (/\b(under\s*\d|suggest a bike|which bike)\b/i.test(message)) return false;
+  return true;
+}
+
 function runDeterministicTurn(
   input: GarageTurnInput,
   catalogue: Catalogue
@@ -390,20 +408,17 @@ function runDeterministicTurn(
   const lower = input.message.toLowerCase().trim();
   const { nextRider, detectedFields } = parseRiderUpdatesFromText(input.message, input.rider);
 
-  // Check bike mention
+  // Check explicit bike mention, including common typos.
   let bikeSwitched = false;
-  for (const bike of catalogue.bikes) {
-    if (
-      lower.includes(bike.name.toLowerCase()) ||
-      lower.includes(bike.id.replace("-", " ")) ||
-      (bike.id === "himalayan-450" && lower.includes("himalayan")) ||
-      (bike.id === "scram-440" && lower.includes("scram")) ||
-      (bike.id === "guerrilla-450" && lower.includes("guerrilla")) ||
-      (bike.id === "bear-650" && lower.includes("bear")) ||
-      (bike.id === "classic-350" && lower.includes("classic"))
-    ) {
-      if (nextState.selectedBikeId !== bike.id) {
-        nextState.selectedBikeId = bike.id;
+  const mentionedBikeId = detectExplicitBikeMention(input.message);
+  const singleBikeSelection = isExplicitSingleBikeSelectionPrompt(input.message);
+  if (mentionedBikeId) {
+    const bike = catalogue.bikes.find((candidate) => candidate.id === mentionedBikeId);
+    if (bike) {
+      const switched = nextState.selectedBikeId !== bike.id;
+      nextState.selectedBikeId = bike.id;
+      nextState.bikeLockedByUser = true;
+      if (switched) {
         nextState.selectedVariantId = bike.variants[0].id;
         nextState.variantLockedByUser = false;
         const rec = buildAccessorySelectionForBike({
@@ -416,8 +431,17 @@ function runDeterministicTurn(
         });
         nextState.selectedAccessoryIds = rec.smartSelectedIds;
         bikeSwitched = true;
+      } else if (singleBikeSelection && nextState.selectedAccessoryIds.length === 0) {
+        const rec = buildAccessorySelectionForBike({
+          bike,
+          accessories: catalogue.accessories,
+          destination: nextRider.destination,
+          travelMonth: nextRider.travelMonth,
+          riderHeight: nextRider.riderHeight,
+          pillion: nextRider.pillion,
+        });
+        nextState.selectedAccessoryIds = rec.smartSelectedIds;
       }
-      break;
     }
   }
 
@@ -494,6 +518,7 @@ function runDeterministicTurn(
   let component: ComponentName | undefined = input.targetComponent;
   const configIntent =
     bikeSwitched ||
+    singleBikeSelection ||
     colorMatch.matchedByKeyword ||
     lower.includes("configure") ||
     lower.includes("build") ||
@@ -731,11 +756,13 @@ function withStageGuards(
     priorLockedBikeId: input.state.bikeLockedByUser ? input.state.selectedBikeId : null,
     priorLockedVariantId: input.state.variantLockedByUser ? input.state.selectedVariantId : null,
   });
-  writeServerSessionMemory(input.sessionId, {
-    firstUserPrompt: applied.state.firstUserPrompt ?? null,
-    state: applied.state,
-    rider: output.nextRider,
-  });
+  if (!isStatelessPrivacyMode(input.privacyPolicy)) {
+    writeServerSessionMemory(input.sessionId, {
+      firstUserPrompt: applied.state.firstUserPrompt ?? null,
+      state: applied.state,
+      rider: output.nextRider,
+    });
+  }
   return {
     ...output,
     response: applied.response,
@@ -765,7 +792,8 @@ function parseExplicitBookingSlot(lower: string): string | null {
 }
 
 function hydrateTurnInput(input: GarageTurnInput): GarageTurnInput {
-  const cached = readServerSessionMemory(input.sessionId);
+  const stateless = isStatelessPrivacyMode(input.privacyPolicy);
+  const cached = stateless ? null : readServerSessionMemory(input.sessionId);
   let state = input.state;
   let rider = input.rider;
   if (cached && (!input.state.bikeLockedByUser || !input.state.firstUserPrompt)) {
@@ -788,14 +816,24 @@ function hydrateTurnInput(input: GarageTurnInput): GarageTurnInput {
     };
     rider = { ...cached.rider, ...input.rider };
   }
-  const overlaid = overlayClientMemoryOnState(state, rider, input.clientMemory);
+  if (stateless) {
+    rider = { ...rider, riderName: "Rider" };
+  }
+  const overlaid = stateless
+    ? { state, rider }
+    : overlayClientMemoryOnState(state, rider, input.clientMemory);
   const effectiveRider =
     input.action === "stage_transition"
       ? { ...overlaid.rider, ...input.rider }
       : overlaid.rider;
-  const firstFromClient = input.clientMemory?.firstUserPrompt ?? input.clientMemory?.authoritativeState?.firstUserPrompt;
-  let firstUserPrompt = overlaid.state.firstUserPrompt ?? firstFromClient ?? null;
-  if (!firstUserPrompt && input.action === "prompt" && input.message.trim()) {
+  const firstFromClient = stateless
+    ? null
+    : input.clientMemory?.firstUserPrompt ??
+      input.clientMemory?.authoritativeState?.firstUserPrompt;
+  let firstUserPrompt = stateless
+    ? null
+    : overlaid.state.firstUserPrompt ?? firstFromClient ?? null;
+  if (!stateless && !firstUserPrompt && input.action === "prompt" && input.message.trim()) {
     firstUserPrompt = input.message.trim();
   }
   const lock = resolveAuthoritativeBikeId({
@@ -830,6 +868,15 @@ export async function runGarageTurn(rawInput: GarageTurnInput): Promise<GarageTu
 
   if (rawInput.action === "reset") {
     clearServerSessionMemory(rawInput.sessionId);
+    if (hasLiveModelCredentials()) {
+      const userId = rawInput.rider.riderName.toLowerCase() || "rider";
+      const runner = getOrCreateGarageRunner(catalogue);
+      await runner.sessionService.deleteSession({
+        appName: ADK_APP_NAME,
+        userId,
+        sessionId: `${rawInput.sessionId}_${userId}`,
+      });
+    }
     const nextState = createNeutralInitialSessionState(catalogue, 1);
     return {
       response: buildColdWelcomeResponse(),
@@ -876,7 +923,12 @@ export async function runGarageTurn(rawInput: GarageTurnInput): Promise<GarageTu
     input.state.selectedBikeId,
     catalogue
   );
+  const explicitSingleBikeSwitch =
+    isExplicitSingleBikeSelectionPrompt(input.message) &&
+    !shouldForceCalculatorStage(input.message, undefined, { action: input.action }) &&
+    !BOOKING_INTENT_RE.test(input.message);
   const configish =
+    explicitSingleBikeSwitch ||
     (Boolean(explicitVariantMention) &&
       !shouldForceCalculatorStage(input.message, undefined, { action: input.action }) &&
       !BOOKING_INTENT_RE.test(input.message)) ||
@@ -905,8 +957,13 @@ export async function runGarageTurn(rawInput: GarageTurnInput): Promise<GarageTu
   if (hasLiveModelCredentials()) {
     try {
       const runner = getOrCreateGarageRunner(catalogue);
-      const userId = input.rider.riderName.toLowerCase() || "rider";
-      const adkSessionId = `${input.sessionId || "mumbai-garage"}_${userId}`;
+      const stateless = isStatelessPrivacyMode(input.privacyPolicy);
+      const userId = stateless
+        ? "anonymous"
+        : input.rider.riderName.toLowerCase() || "rider";
+      const adkSessionId = stateless
+        ? `stateless_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+        : `${input.sessionId || "mumbai-garage"}_${userId}`;
 
       const memoryBike =
         catalogue.bikes.find((b) => b.id === input.state.selectedBikeId) ?? catalogue.bikes[0];
@@ -920,6 +977,7 @@ export async function runGarageTurn(rawInput: GarageTurnInput): Promise<GarageTu
         bikeName: memoryBike.name,
         variantName: memoryVariant?.name,
         turnSummaries: input.clientMemory?.turnSummaries,
+        privacyPolicy: input.privacyPolicy,
       });
 
       await ensureAdkSession(runner, userId, adkSessionId, {
